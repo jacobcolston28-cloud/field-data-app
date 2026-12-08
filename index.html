@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3d91">
+<title>Field Data (DRAFT)</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="topbar">
+<header id="hdr">
+  <button id="home" data-go="" aria-label="Visits">&#9776;</button>
+  <div class="ht"><b id="hdr-visit">Visits</b><span class="hs"><span id="hdr-site"></span><span id="saved"></span></span></div>
+  <span class="draft">DRAFT</span>
+</header>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<nav id="steps" hidden></nav>
+</div>
+<main id="main"></main>
+<footer id="ver"></footer>
+<input id="camera" type="file" accept="image/*" capture="environment" hidden>
+<script src="core.js"></script>
+<script src="db.js"></script>
+<script src="zip.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

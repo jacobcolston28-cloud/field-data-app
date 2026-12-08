@@ -1,0 +1,16 @@
+# Field Data (DRAFT)
+
+DRAFT. This is a field data entry app for stray voltage and pool contact measurements. It is used to log site and visit details, open-circuit and shunt box readings at each contact point, photos and skipped readings. It exports a visit package that the field workbook imports.
+
+## Working offline
+
+The app runs in the phone's browser and keeps all visit data on the phone. After the first load, it works with no signal, because the phone stores the app files for offline use. Nothing is uploaded to a server. To move data off the phone, export the visit package from the app.
+
+## Installing on an Android phone (Chrome)
+
+1. Open https://jacobcolston28-cloud.github.io/field-data-app/ in Chrome while online.
+2. Tap the three-dot menu in the top right corner.
+3. Tap **Add to Home screen**, then **Install** (or **Add**).
+4. Open the app from the new home screen icon. Wait for it to load once with signal, then check that it opens again with the phone in airplane mode.
+
+Use a practice visit (EXAMPLE data) to try the screens before a real visit.

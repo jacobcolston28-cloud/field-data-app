@@ -1,0 +1,553 @@
+/* Field Data app - data model and field-check core. DRAFT.
+   Pure functions only (no DOM, no storage) so the same file runs in the
+   phone app and in Node tests. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.FDCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const APP_VERSION = '0.1.0-draft';
+  const SCHEMA_VERSION = 1;
+  const CALC_VERSION = 'calc-0.1-draft';
+
+  // Shunt box taps, highest first (the order they are read at a point).
+  const TAPS = [
+    { code: 'T20k', nominal: 20000, label: '20 k\u03a9' },
+    { code: 'T10k', nominal: 10000, label: '10 k\u03a9' },
+    { code: 'T3k', nominal: 3000, label: '3 k\u03a9' },
+    { code: 'T1k', nominal: 1000, label: '1 k\u03a9' },
+    { code: 'T500', nominal: 500, label: '500 \u03a9' },
+    { code: 'T200', nominal: 200, label: '200 \u03a9' },
+  ];
+
+  // BM869S mA-range burden, 3.3 mV/mA (maker figure, no tolerance stated).
+  const BM869S_BURDEN_OHM = 3.3;
+
+  const FLUKE_RANGES = [
+    { code: 'mV', label: 'AC mV (600 mV)', full: 0.6 },
+    { code: '6V', label: '6 V', full: 6 },
+    { code: '60V', label: '60 V', full: 60 },
+    { code: '600V', label: '600 V', full: 600 },
+  ];
+  const BM_RANGES = [
+    { code: '500uA', label: '500 \u00b5A', full: 0.5 },
+    { code: '5000uA', label: '5000 \u00b5A', full: 5 },
+    { code: '50mA', label: '50 mA', full: 50 },
+    { code: '500mA', label: '500 mA', full: 500 },
+  ];
+
+  const EQUIPMENT = [
+    { id: 'fluke87v', label: 'Fluke 87V (volts)', serial: true },
+    { id: 'bm869s_1', label: 'Brymen BM869S #1 (mA)', serial: true },
+    { id: 'bm869s_2', label: 'Brymen BM869S #2 (mA)', serial: true },
+    { id: 'shunt_box', label: 'Shunt box', serial: true },
+    { id: 'ref_rod', label: 'Reference rod and leads', serial: false },
+    { id: 'tape', label: 'Tape measure / wheel', serial: false },
+    { id: 'aemc6417', label: 'AEMC 6417 clamp ground tester', serial: true },
+    { id: 'aemc4620', label: 'AEMC 4620 ground tester (optional)', serial: true },
+  ];
+
+  // Sections: key prefix and the gear each one needs.
+  const SECTIONS = [
+    { id: 'taps', prefix: 'tap', label: 'Shunt tap resistances', needs: ['shunt_box'] },
+    { id: 'reference', prefix: 'ref', label: 'Remote-earth reference', needs: ['ref_rod', 'tape'] },
+    { id: 'contact', prefix: 'pt', label: 'Contact readings (shunt box)', needs: ['fluke87v', 'shunt_box'] },
+    { id: 'ground4620', prefix: 'gnd', label: 'Ground resistance (AEMC 4620)', needs: ['aemc4620'] },
+    { id: 'clamp6417', prefix: 'clamp', label: 'Clamp loop (AEMC 6417)', needs: ['aemc6417'] },
+  ];
+
+  const SKIP_REASONS = [
+    { code: 'equipment', label: 'Equipment not on hand' },
+    { code: 'no_access', label: 'No access' },
+    { code: 'weather', label: 'Weather' },
+    { code: 'unsafe', label: 'Unsafe' },
+    { code: 'other', label: 'Other', button: 'Other (add a note)' },
+  ];
+  const EDIT_REASONS = ['Mis-keyed', 'Re-read', 'Later correction', 'Other'];
+
+  // ---------- small helpers ----------
+  function pad(n, w) { n = String(n); while (n.length < (w || 2)) n = '0' + n; return n; }
+  function isoLocal(d) {
+    d = d || new Date();
+    const off = -d.getTimezoneOffset();
+    const sign = off >= 0 ? '+' : '-';
+    const a = Math.abs(off);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + '.' + pad(d.getMilliseconds(), 3) +
+      sign + pad(Math.floor(a / 60)) + ':' + pad(a % 60);
+  }
+  function fmtET(iso) {
+    if (!iso) return '';
+    try {
+      const s = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric',
+        hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(new Date(iso));
+      return s + ' ET';
+    } catch (e) { return iso; }
+  }
+  function canonical(obj) {
+    if (obj === null || typeof obj !== 'object') return JSON.stringify(obj === undefined ? null : obj);
+    if (Array.isArray(obj)) return '[' + obj.map(canonical).join(',') + ']';
+    const keys = Object.keys(obj).filter(k => obj[k] !== undefined).sort();
+    return '{' + keys.map(k => JSON.stringify(k) + ':' + canonical(obj[k])).join(',') + '}';
+  }
+  function recordForHash(r) { const c = Object.assign({}, r); delete c.hash; return canonical(c); }
+
+  // Pure-JS SHA-256 (fallback when crypto.subtle is missing, e.g. file://).
+  const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+  function sha256Bytes(bytes) {
+    const l = bytes.length, bl = ((l + 9 + 63) >> 6) << 6;
+    const m = new Uint8Array(bl); m.set(bytes); m[l] = 0x80;
+    const dv = new DataView(m.buffer);
+    dv.setUint32(bl - 4, (l * 8) >>> 0); dv.setUint32(bl - 8, Math.floor(l / 0x20000000));
+    const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+    const W = new Uint32Array(64);
+    for (let o = 0; o < bl; o += 64) {
+      for (let i = 0; i < 16; i++) W[i] = dv.getUint32(o + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const a = W[i - 15], b = W[i - 2];
+        const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+        const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+        W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[i] + W[i]) | 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const mj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + mj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+    }
+    return Array.from(H).map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+  function utf8(s) { return new TextEncoder().encode(s); }
+  async function sha256Hex(data) {
+    const bytes = typeof data === 'string' ? utf8(data) : data;
+    const subtle = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto.subtle : null;
+    if (subtle) {
+      try {
+        const buf = await subtle.digest('SHA-256', bytes);
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      } catch (e) { /* fall through */ }
+    }
+    return sha256Bytes(bytes);
+  }
+  async function hashRecord(r) { return sha256Hex(recordForHash(r)); }
+  async function verifyChain(records) {
+    let prev = 'GENESIS';
+    const sorted = records.slice().sort((a, b) => a.seq - b.seq);
+    for (let i = 0; i < sorted.length; i++) {
+      const r = sorted[i];
+      if (r.seq !== i + 1) return { ok: false, at: r.seq, why: 'sequence gap' };
+      if (r.prev_hash !== prev) return { ok: false, at: r.seq, why: 'previous hash does not match' };
+      const h = await hashRecord(r);
+      if (h !== r.hash) return { ok: false, at: r.seq, why: 'record hash does not match' };
+      prev = r.hash;
+    }
+    return { ok: true, count: sorted.length, last_hash: prev };
+  }
+
+  // ---------- state from the log ----------
+  // Record kinds: set, void, skip, unskip, photo, export, note
+  function buildState(records) {
+    const sorted = records.slice().sort((a, b) => a.seq - b.seq);
+    const fields = {};   // key -> {value, unit, meter, range, record_id, ts, status:'set'|'void'}
+    const history = {};  // key -> [records]
+    const skips = {};    // target -> latest skip/unskip record
+    const photos = [];
+    const exports = [];
+    for (const r of sorted) {
+      if (r.kind === 'set' || r.kind === 'void') {
+        (history[r.field] = history[r.field] || []).push(r);
+        fields[r.field] = { value: r.kind === 'void' ? null : r.value, unit: r.unit, meter: r.meter, range: r.range,
+          record_id: r.record_id, ts: r.ts, status: r.kind, reason: r.reason };
+      } else if (r.kind === 'skip' || r.kind === 'unskip') {
+        (history[r.field] = history[r.field] || []).push(r);
+        skips[r.field] = r;
+      } else if (r.kind === 'photo') {
+        photos.push(r);
+      } else if (r.kind === 'export') {
+        exports.push(r);
+      }
+    }
+    return { fields, history, skips, photos, exports, records: sorted };
+  }
+
+  // A skip on target T covers key K if K === T or K starts with T + '.'.
+  // The most specific active skip wins; a later value set on the exact key
+  // clears a field-level skip on that key.
+  function skipFor(state, key) {
+    let best = null;
+    for (const t in state.skips) {
+      const r = state.skips[t];
+      if (r.kind !== 'skip') continue;
+      if (key === t || key.indexOf(t + '.') === 0) {
+        if (key === t) {
+          const f = state.fields[key];
+          if (f && f.ts && f.status === 'set' && seqOf(state, f.record_id) > r.seq) continue;
+        }
+        if (!best || t.length > best.field.length) best = r;
+      }
+    }
+    return best;
+  }
+  function seqOf(state, id) { const r = state.records.find(x => x.record_id === id); return r ? r.seq : 0; }
+  function skipText(r) {
+    if (!r) return '';
+    const lab = (SKIP_REASONS.find(s => s.code === r.reason_code) || {}).label || r.reason_code;
+    return lab + (r.note ? ' \u2013 ' + r.note : '');
+  }
+
+  // Resolve one input: {ok, v} or {ok:false, why}
+  function input(state, key) {
+    const sk = skipFor(state, key);
+    if (sk) return { ok: false, skipped: true, why: 'Not measured \u2013 ' + skipText(sk) };
+    const f = state.fields[key];
+    if (!f || f.value === null || f.value === undefined || f.value === '') return { ok: false, why: 'Not entered' };
+    const v = Number(f.value);
+    if (!isFinite(v)) return { ok: false, why: 'Not a number' };
+    return { ok: true, v, f };
+  }
+  function fieldStatus(state, key) {
+    if (skipFor(state, key)) return 'SKIPPED';
+    const f = state.fields[key];
+    if (!f || f.value === null || f.value === undefined || f.value === '') return 'BLANK';
+    return 'MEASURED';
+  }
+
+  // ---------- field checks (warn, never block) ----------
+  function rangeFlags(kind, v, range, ctx) {
+    const flags = [];
+    if (v === null || v === undefined || !isFinite(v)) return flags;
+    const av = Math.abs(v);
+    if (kind === 'volts') {
+      const rg = FLUKE_RANGES.find(r => r.code === range);
+      if (rg && av > rg.full) flags.push('Above the ' + rg.label + ' range: check the range on the meter and the chip.');
+      if (av < 0.6 && range && range !== 'mV') flags.push('Below about 0.6 V: use the Fluke AC mV range (the 6 V range is not specified there).');
+      if (rg && av < 0.03 * rg.full) flags.push('Under 3% of the ' + rg.label + ' range.');
+      if (ctx && ctx.noise_floor_v !== undefined && av <= ctx.noise_floor_v) flags.push('At or below the leads-open noise floor (' + fmtV(ctx.noise_floor_v) + ').');
+    } else if (kind === 'ma') {
+      const rg = BM_RANGES.find(r => r.code === range);
+      if (rg && av > rg.full) flags.push('Above the BM869S ' + rg.label + ' range: check the range on the meter and the chip.');
+      if (rg && av < 0.05 * rg.full) flags.push('Under 5% of the BM869S ' + rg.label + ' range.');
+      if (av < 2.5) flags.push('Under 2.50 mA: advisory reading.');
+    }
+    return flags;
+  }
+  function fmtV(v) {
+    if (v === null || v === undefined || !isFinite(v)) return '';
+    return Math.abs(v) < 1 ? (v * 1000).toFixed(1) + ' mV' : v.toFixed(3) + ' V';
+  }
+  function fmtFt(ft, dp) {
+    if (ft === null || ft === undefined || !isFinite(ft)) return '';
+    dp = dp === undefined ? 1 : dp;
+    return Number(ft).toFixed(dp) + ' ft (' + (ft * 0.3048).toFixed(2) + ' m)';
+  }
+  function fmtIn(inch) {
+    if (inch === null || inch === undefined || !isFinite(inch)) return '';
+    return Number(inch).toFixed(1) + ' in (' + (inch * 2.54).toFixed(1) + ' cm)';
+  }
+
+  function k20Words(k) {
+    if (k < 0.90) return { word: 'SOURCE TOO SOFT', recorded: k };
+    if (k < 1.00) return { word: 'VALID', recorded: k };
+    if (k <= 1.02) return { word: 'VALID (record as 1.00)', recorded: 1.00 };
+    return { word: 'RE-READ ONCE, then REJECT and check leads / source drift', recorded: null };
+  }
+  function targetWords(v) {
+    if (v > 1.0) return 'Above 1 V GPC goal (above 0.5 V target)';
+    if (v > 0.5) return 'Above 0.5 V target';
+    return 'At or below 0.5 V target';
+  }
+
+  // Calcs for one point (location + distance). Prefix 'pt.<L>.<d>'
+  function pointCalcs(state, loc, dist) {
+    const p = 'pt.' + loc + '.' + dist;
+    const voc = input(state, p + '.voc_v');
+    const nf = input(state, 'pre.noise_floor_v');
+    const ctx = nf.ok ? { noise_floor_v: nf.v } : {};
+    const out = { voc, taps: [], k20: null, target: null };
+    if (voc.ok) out.voc_flags = rangeFlags('volts', voc.v, voc.f.range, ctx); else out.voc_flags = [];
+    let prev = null;
+    for (const t of TAPS) {
+      const vk = p + '.' + t.code + '.vsh_v', ik = p + '.' + t.code + '.i_ma';
+      const vsh = input(state, vk), ima = input(state, ik);
+      const rt = input(state, 'tap.' + t.code + '.r_meas_ohm');
+      const row = { tap: t, vsh, ima, rt, flags_v: [], flags_i: [], checks: [] };
+      if (vsh.ok) row.flags_v = rangeFlags('volts', vsh.v, vsh.f.range, ctx);
+      if (ima.ok) row.flags_i = rangeFlags('ma', ima.v, ima.f.range);
+      // I x R against Vsh
+      if (vsh.ok && ima.ok && rt.ok) {
+        const ixr = ima.v / 1000 * rt.v;
+        const pct = vsh.v !== 0 ? (ixr - vsh.v) / vsh.v * 100 : null;
+        row.ixr = { ok: true, v: ixr };
+        row.check_pct = { ok: pct !== null, v: pct, why: pct === null ? 'Vsh is zero' : '' };
+        if (pct !== null && Math.abs(pct) > 5) row.checks.push('I \u00d7 R differs from Vsh by ' + pct.toFixed(1) + '% (over 5%): re-read or check the tap.');
+      } else {
+        const miss = [vsh, ima, rt].find(x => !x.ok);
+        row.ixr = { ok: false, why: miss.why };
+        row.check_pct = { ok: false, why: miss.why };
+      }
+      // Source resistance with the BM869S burden removed
+      if (voc.ok && vsh.ok && vsh.v !== 0) {
+        let rs = null;
+        if (ima.ok && ima.v !== 0) rs = (voc.v - vsh.v) / (ima.v / 1000) - BM869S_BURDEN_OHM;
+        else if (rt.ok) rs = rt.v * (voc.v / vsh.v - 1) - BM869S_BURDEN_OHM;
+        row.rsrc = rs === null ? { ok: false, why: (!ima.ok ? ima.why : rt.why) } : { ok: true, v: rs };
+      } else {
+        const miss = [voc, vsh].find(x => !x.ok);
+        row.rsrc = { ok: false, why: miss ? miss.why : 'Vsh is zero' };
+      }
+      if (voc.ok && vsh.ok && vsh.v > voc.v && !(t.code === 'T20k' && vsh.v <= voc.v * 1.02))
+        row.checks.push('Shunt voltage is above Voc: re-read Voc and this tap.');
+      if (prev && prev.vsh.ok && vsh.ok && vsh.v > prev.vsh.v) row.checks.push('Vsh should fall from ' + prev.tap.label + ' to ' + t.label + '.');
+      if (prev && prev.ima.ok && ima.ok && ima.v < prev.ima.v) row.checks.push('Current should rise from ' + prev.tap.label + ' to ' + t.label + '.');
+      out.taps.push(row);
+      prev = row;
+    }
+    const r20 = out.taps[0];
+    if (voc.ok && r20.vsh.ok && voc.v !== 0) {
+      const k = r20.vsh.v / voc.v;
+      out.k20 = Object.assign({ ok: true, v: k }, k20Words(k));
+    } else out.k20 = { ok: false, why: (!voc.ok ? voc.why : r20.vsh.why) };
+    if (r20.vsh.ok) out.target = { ok: true, word: targetWords(Math.abs(r20.vsh.v)) };
+    else out.target = { ok: false, why: r20.vsh.why };
+    return out;
+  }
+
+  function calcText(x, fmt) { return x && x.ok ? fmt(x.v) : (x ? x.why : ''); }
+
+  // ---------- locations ----------
+  function locations(state) {
+    const ids = new Set();
+    for (const k in state.fields) { const m = /^loc\.(L\d+)\./.exec(k); if (m) ids.add(m[1]); }
+    for (const k in state.skips) { const m = /^(?:loc|pt)\.(L\d+)/.exec(k); if (m) ids.add(m[1]); }
+    return Array.from(ids).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  }
+  function pointsWithData(state, loc) {
+    const ds = new Set();
+    const re = new RegExp('^pt\\.' + loc + '\\.(\\d+(?:\\.\\d+)?)\\.');
+    for (const k in state.fields) { const m = re.exec(k); if (m && state.fields[k].value !== null) ds.add(m[1]); }
+    for (const k in state.skips) { const m = new RegExp('^pt\\.' + loc + '\\.(\\d+)').exec(k); if (m) ds.add(m[1]); }
+    return Array.from(ds).sort((a, b) => a - b);
+  }
+  function pointKeys(loc, d) {
+    const p = 'pt.' + loc + '.' + d;
+    const keys = [{ key: p + '.voc_v', kind: 'volts', label: 'Voc (open circuit)' }];
+    for (const t of TAPS) {
+      keys.push({ key: p + '.' + t.code + '.vsh_v', kind: 'volts', label: t.label + ' Vsh', tap: t.code });
+      keys.push({ key: p + '.' + t.code + '.i_ma', kind: 'ma', label: t.label + ' current', tap: t.code });
+    }
+    return keys;
+  }
+
+  // ---------- export tables (map to workbook rows) ----------
+  function csvCell(v) {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function toCSV(cols, rows) {
+    return [cols.join(',')].concat(rows.map(r => cols.map(c => csvCell(r[c])).join(','))).join('\r\n') + '\r\n';
+  }
+  const LONG_COLS = ['site_id', 'job', 'visit_date', 'sheet', 'row', 'example', 'field', 'value', 'unit',
+    'level', 'point_id', 'distance_ft', 'meter', 'range', 'flag', 'status', 'skip_reason', 'edit_count',
+    'first_value', 'last_edit_ts', 'record_id', 'field_key'];
+  const POINT_COLS = ['site_id', 'visit_id', 'visit_date', 'point_id', 'distance_ft', 'station_ft', 'gec_dist_ft',
+    'tap', 'rsh_nominal_ohm', 'rsh_meas_ohm', 'voc_v', 'voc_status', 'vsh_v', 'vsh_status', 'vsh_meter', 'vsh_range',
+    'i_ma', 'i_status', 'i_meter', 'i_range', 'ixr_v', 'vsh_check_pct', 'r_source_ohm', 'k20', 'k20_word', 'target_note',
+    'check_flags', 'flags', 'skip_reason', 'edit_count'];
+  const EDIT_COLS = ['field_key', 'seq', 'ts', 'kind', 'value', 'unit', 'prev_value', 'reason', 'record_id', 'supersedes'];
+  const SKIP_COLS = ['target', 'section', 'seq', 'ts', 'kind', 'reason_code', 'reason', 'note', 'auto', 'record_id'];
+  const PHOTO_COLS = ['photo_id', 'seq', 'ts', 'point_id', 'distance_ft', 'view', 'reading_key', 'reading_record_id',
+    'original_file', 'original_bytes', 'original_sha256', 'working_file', 'working_bytes', 'working_sha256', 'width', 'height', 'caption'];
+
+  function sheetFor(key) {
+    if (key.startsWith('site.')) return 'SITE';
+    if (key.startsWith('equip.') || key.startsWith('pre.')) return 'METER_SETUP';
+    if (key.startsWith('tap.')) return 'SHUNT_TAPS';
+    if (key.startsWith('ref.')) return 'REFERENCE';
+    if (key.startsWith('loc.')) return 'LOCATIONS';
+    if (key.startsWith('pt.')) return 'CONTACT_POINTS';
+    if (key.startsWith('gnd.')) return 'GROUND_4620';
+    if (key.startsWith('clamp.')) return 'CLAMP_6417';
+    if (key.startsWith('notes.')) return 'NOTES';
+    return 'OTHER';
+  }
+  function parseKey(key) {
+    const parts = key.split('.');
+    const o = { sheet: sheetFor(key), row: '', field: parts[parts.length - 1], point_id: '', distance_ft: '' };
+    if (parts[0] === 'pt') { o.point_id = parts[1]; o.distance_ft = parts[2]; o.row = parts[1] + '-' + parts[2] + 'ft' + (parts.length > 4 ? '-' + parts[3] : ''); o.field = parts.length > 4 ? parts[3] + '_' + parts[4] : parts[3]; }
+    else if (parts[0] === 'loc') { o.point_id = parts[1]; o.row = parts[1]; }
+    else if (parts[0] === 'equip') { o.row = parts[1]; }
+    else if (parts[0] === 'tap') { o.row = parts[1]; }
+    else o.row = '1';
+    return o;
+  }
+
+  // Every key the app expects, so blanks and section skips show in the export.
+  function expectedKeys(state) {
+    const keys = ['site.site_id', 'site.job_no', 'site.visit_date', 'site.engineer', 'site.pool_type', 'site.construction_status',
+      'site.visit_no', 'site.code_edition', 'pre.lead_zero_v', 'pre.noise_floor_v', 'pre.fuse_ok',
+      'ref.gec_to_remote_ft', 'ref.ref_from_wall_ft', 'ref.rod_depth_in', 'ref.probe_r_ohm',
+      'gnd.method', 'gnd.spacing_ft', 'gnd.p_dist_ft', 'gnd.r_ohm', 'gnd.noise_v', 'gnd.freq_hz',
+      'clamp.loop_r_ohm', 'clamp.current_a'];
+    for (const e of EQUIPMENT) { keys.push('equip.' + e.id + '.on_hand'); if (e.serial) { keys.push('equip.' + e.id + '.serial', 'equip.' + e.id + '.cal_due'); } }
+    for (const t of TAPS) keys.push('tap.' + t.code + '.r_meas_ohm');
+    for (const L of locations(state)) {
+      keys.push('loc.' + L + '.desc', 'loc.' + L + '.station_ft', 'loc.' + L + '.gec_dist_ft');
+      for (const d of pointsWithData(state, L)) for (const pk of pointKeys(L, d)) keys.push(pk.key);
+    }
+    for (const k in state.fields) if (keys.indexOf(k) < 0 && !/\.added$/.test(k)) keys.push(k);
+    return keys;
+  }
+  const UNIT_BY_SUFFIX = { _v: 'V', _ma: 'mA', _ohm: 'ohm', _ft: 'ft', _in: 'in', _a: 'A', _hz: 'Hz' };
+  function unitFor(key, f) {
+    if (f && f.unit) return f.unit === 'mV' ? 'V' : f.unit;
+    for (const s in UNIT_BY_SUFFIX) if (key.endsWith(s)) return UNIT_BY_SUFFIX[s];
+    return '';
+  }
+
+  function exportTables(state, meta) {
+    const site = (k) => { const f = state.fields['site.' + k]; return f && f.value !== null ? f.value : ''; };
+    const base = { site_id: site('site_id'), job: site('job_no'), visit_date: site('visit_date') || meta.visit_date || '' };
+    const example = meta.example ? 'Y' : 'N';
+    const long = [];
+    for (const key of expectedKeys(state)) {
+      const f = state.fields[key];
+      const pk = parseKey(key);
+      const sk = skipFor(state, key);
+      const hist = (state.history[key] || []).filter(r => r.kind === 'set' || r.kind === 'void');
+      const status = fieldStatus(state, key);
+      let flag = '';
+      if (f && f.value !== null && !sk) {
+        const kind = key.endsWith('_ma') ? 'ma' : (key.startsWith('pt.') && key.endsWith('_v') ? 'volts' : null);
+        if (kind) { const nf = input(state, 'pre.noise_floor_v'); flag = rangeFlags(kind, Number(f.value), f.range, nf.ok ? { noise_floor_v: nf.v } : {}).join(' | '); }
+      }
+      long.push(Object.assign({}, base, {
+        sheet: pk.sheet, row: pk.row, example, field: pk.field, value: status === 'MEASURED' ? f.value : '',
+        unit: unitFor(key, f), level: '', point_id: pk.point_id, distance_ft: pk.distance_ft,
+        meter: f && !sk ? f.meter || '' : '', range: f && !sk ? f.range || '' : '', flag, status,
+        skip_reason: sk ? skipText(sk) : '', edit_count: Math.max(0, hist.length - 1),
+        first_value: hist.length > 1 ? hist[0].value : '', last_edit_ts: hist.length > 1 ? hist[hist.length - 1].ts : '',
+        record_id: f ? f.record_id : '', field_key: key }));
+    }
+    // One row per point per tap (the workbook contact-point layout)
+    const points = [];
+    for (const L of locations(state)) {
+      const st = input(state, 'loc.' + L + '.station_ft'), gd = input(state, 'loc.' + L + '.gec_dist_ft');
+      for (const d of pointsWithData(state, L)) {
+        const c = pointCalcs(state, L, d);
+        const ptSkip = skipFor(state, 'pt.' + L + '.' + d + '.voc_v');
+        for (const row of c.taps) {
+          const t = row.tap;
+          const flags = [].concat(t.code === 'T20k' ? c.voc_flags : [], row.flags_v, row.flags_i);
+          const hk = ['pt.' + L + '.' + d + '.' + t.code + '.vsh_v', 'pt.' + L + '.' + d + '.' + t.code + '.i_ma'];
+          const edits = hk.reduce((n, k) => n + Math.max(0, (state.history[k] || []).filter(r => r.kind !== 'skip' && r.kind !== 'unskip').length - 1), 0);
+          const skr = [c.voc, row.vsh, row.ima].filter(x => x.skipped).map(x => x.why.replace('Not measured \u2013 ', ''));
+          points.push({
+            site_id: base.site_id, visit_id: meta.visit_id, visit_date: base.visit_date, point_id: L, distance_ft: d,
+            station_ft: st.ok ? st.v : '', gec_dist_ft: gd.ok ? gd.v : '', tap: t.code, rsh_nominal_ohm: t.nominal,
+            rsh_meas_ohm: row.rt.ok ? row.rt.v : row.rt.why,
+            voc_v: c.voc.ok ? c.voc.v : '', voc_status: c.voc.ok ? 'MEASURED' : (c.voc.skipped ? 'SKIPPED' : 'BLANK'),
+            vsh_v: row.vsh.ok ? row.vsh.v : '', vsh_status: row.vsh.ok ? 'MEASURED' : (row.vsh.skipped ? 'SKIPPED' : 'BLANK'),
+            vsh_meter: row.vsh.ok ? row.vsh.f.meter || '' : '', vsh_range: row.vsh.ok ? row.vsh.f.range || '' : '',
+            i_ma: row.ima.ok ? row.ima.v : '', i_status: row.ima.ok ? 'MEASURED' : (row.ima.skipped ? 'SKIPPED' : 'BLANK'),
+            i_meter: row.ima.ok ? row.ima.f.meter || '' : '', i_range: row.ima.ok ? row.ima.f.range || '' : '',
+            ixr_v: row.ixr.ok ? round(row.ixr.v, 6) : row.ixr.why,
+            vsh_check_pct: row.check_pct.ok ? round(row.check_pct.v, 3) : row.check_pct.why,
+            r_source_ohm: row.rsrc.ok ? round(row.rsrc.v, 3) : row.rsrc.why,
+            k20: t.code === 'T20k' ? (c.k20.ok ? round(c.k20.v, 4) : c.k20.why) : '',
+            k20_word: t.code === 'T20k' && c.k20.ok ? c.k20.word : '',
+            target_note: t.code === 'T20k' ? (c.target.ok ? c.target.word : c.target.why) : '',
+            check_flags: row.checks.join(' | '), flags: flags.join(' | '), skip_reason: Array.from(new Set(skr)).join(' | ') || (ptSkip ? skipText(ptSkip) : ''),
+            edit_count: edits });
+        }
+      }
+    }
+    const edits = [];
+    for (const r of state.records) {
+      if (r.kind !== 'set' && r.kind !== 'void') continue;
+      edits.push({ field_key: r.field, seq: r.seq, ts: r.ts, kind: r.kind, value: r.kind === 'void' ? '' : r.value, unit: r.unit || '',
+        prev_value: r.prev_value === undefined ? '' : r.prev_value, reason: r.reason || '', record_id: r.record_id, supersedes: r.supersedes || '' });
+    }
+    const skipsRows = [];
+    for (const r of state.records) {
+      if (r.kind !== 'skip' && r.kind !== 'unskip') continue;
+      const sec = SECTIONS.find(s => s.prefix === r.field);
+      skipsRows.push({ target: r.field, section: sec ? sec.label : '', seq: r.seq, ts: r.ts, kind: r.kind, reason_code: r.reason_code || '',
+        reason: r.kind === 'skip' ? skipText(r) : (r.reason || ''), note: r.note || '', auto: r.auto ? 'Y' : 'N', record_id: r.record_id });
+    }
+    // Active skips that cover no listed field still get one long row each.
+    for (const t in state.skips) {
+      const r = state.skips[t];
+      if (r.kind !== 'skip') continue;
+      if (long.some(x => x.field_key === t || x.field_key.indexOf(t + '.') === 0)) continue;
+      const pk = parseKey(t + '.x');
+      long.push(Object.assign({}, base, { sheet: sheetFor(t + '.'), row: pk.point_id ? t.split('.').slice(1).join('-') : t, example,
+        field: '(all)', value: '', unit: '', level: '', point_id: pk.point_id || '', distance_ft: t.split('.')[2] || '',
+        meter: '', range: '', flag: '', status: 'SKIPPED', skip_reason: skipText(r), edit_count: 0, first_value: '',
+        last_edit_ts: '', record_id: r.record_id, field_key: t }));
+    }
+    return { long, points, edits, skips: skipsRows };
+  }
+  // ---------- Import sheet rows (WORKBOOK_IMPORT_SCHEMA.md v1) ----------
+  const IMPORT_COLS = ['site_visit_id', 'location_id', 'gec_dist_ft', 'gec_dist_m', 'reading_type', 'meter', 'range', 'tap_ohm',
+    'value', 'unit', 'status', 'skip_reason', 'edited', 'photo_ids', 'distance_ft', 'distance_m', 'test_level', 'reading_time', 'condition'];
+  const METER_CODE = { 'Fluke 87V': 'FLUKE87V', 'BM869S #1': 'BM869S_1', 'BM869S #2': 'BM869S_2' };
+  function m3(ft) { return (ft * 0.3048).toFixed(3); }
+  function importRows(state) {
+    const sv = state.fields['site.site_id'], vn = state.fields['site.visit_no'];
+    const svid = (sv && sv.value ? sv.value : 'NOSITE') + '-V' + (vn && vn.value ? vn.value : 1);
+    const rows = [];
+    const photoIds = key => state.photos.filter(p => p.reading_key === key).map(p => p.value).join(';');
+    const condOf = (L, d) => {
+      const v = k => { const f = state.fields[k]; return f && f.value ? String(f.value) : ''; };
+      return (d && v('pt.' + L + '.' + d + '.condition')) || v('loc.' + L + '.condition') || v('site.condition') || '';
+    };
+    for (const L of locations(state)) {
+      const gd = input(state, 'loc.' + L + '.gec_dist_ft');
+      const g = { gec_dist_ft: gd.ok ? gd.v : '', gec_dist_m: gd.ok ? m3(gd.v) : '' };
+      const ds = pointsWithData(state, L);
+      if (!ds.length) {
+        const sk = skipFor(state, 'pt.' + L + '.x.voc_v');
+        if (sk) rows.push(Object.assign({ site_visit_id: svid, location_id: L }, g, { reading_type: 'VOC', meter: '', range: '', tap_ohm: '', value: '', unit: '',
+          status: 'skipped', skip_reason: skipText(sk), edited: 'N', photo_ids: '', distance_ft: '', distance_m: '', test_level: '', reading_time: '', condition: condOf(L, '') }));
+        continue;
+      }
+      for (const d of ds) {
+        for (const pk of pointKeys(L, d)) {
+          const sk = skipFor(state, pk.key), f = state.fields[pk.key];
+          const has = f && f.value !== null && f.value !== '';
+          if (!sk && !has) continue; // blank: not taken and not skipped (listed in readings_long.csv)
+          const t = pk.tap ? TAPS.find(x => x.code === pk.tap) : null;
+          const type = /voc_v$/.test(pk.key) ? 'VOC' : (/vsh_v$/.test(pk.key) ? 'VSH' : 'ISH');
+          const hist = (state.history[pk.key] || []).filter(r => r.kind === 'set' || r.kind === 'void');
+          let value = '', unit = '', meter = '', range = '', time = '';
+          if (!sk) {
+            const rr = state.records.find(r => r.record_id === f.record_id) || {};
+            const m = /^(-?[0-9.]+) (mV|V|mA)$/.exec(rr.entered || '');
+            if (m) { value = m[1]; unit = m[2]; } else { value = f.value; unit = type === 'ISH' ? 'mA' : 'V'; }
+            meter = METER_CODE[f.meter] || ''; range = f.range || '';
+            time = (f.ts || '').slice(11, 16);
+          }
+          rows.push({ site_visit_id: svid, location_id: L, gec_dist_ft: g.gec_dist_ft, gec_dist_m: g.gec_dist_m, reading_type: type, meter, range,
+            tap_ohm: t ? t.nominal : '', value, unit, status: sk ? 'skipped' : 'measured', skip_reason: sk ? skipText(sk) : '',
+            edited: hist.length > 1 ? 'Y' : 'N', photo_ids: photoIds(pk.key), distance_ft: d, distance_m: m3(Number(d)), test_level: '', reading_time: time,
+            condition: condOf(L, d) });
+        }
+      }
+    }
+    return rows;
+  }
+  function round(v, n) { const p = Math.pow(10, n); return Math.round(v * p) / p; }
+
+  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, TAPS, BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
+    SKIP_REASONS, EDIT_REASONS, isoLocal, fmtET, canonical, sha256Hex, sha256Bytes, hashRecord, verifyChain, buildState,
+    skipFor, skipText, input, fieldStatus, rangeFlags, k20Words, targetWords, pointCalcs, calcText, locations, pointsWithData,
+    pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, fmtV, fmtFt, fmtIn, parseKey, round };
+});
