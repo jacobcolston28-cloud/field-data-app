@@ -52,6 +52,18 @@
     });
   }
   function put(store, val) { return tx(store, 'readwrite', t => { t.objectStore(store).put(val); }); }
+  function del(store, key) { return tx(store, 'readwrite', t => { t.objectStore(store).delete(key); }); }
+  async function deleteByIndex(store, index, key) {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction(store, 'readwrite');
+      const r = t.objectStore(store).index(index).openCursor(IDBKeyRange.only(key));
+      r.onsuccess = () => { const c = r.result; if (c) { c.delete(); c.continue(); } };
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('aborted'));
+    });
+  }
 
   function uuid() {
     if (self.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -78,6 +90,7 @@
   }
   function append(visit_id, fields) {
     const job = queue.then(async () => {
+      if (deletedVisits[visit_id]) throw new Error('visit deleted');
       const tail = await loadTail(visit_id);
       const now = new Date();
       const r = Object.assign({
@@ -97,23 +110,53 @@
 
   // Second copy of the visit log in the origin private file system.
   const mirrorTimers = {};
+  const deletedVisits = {};
   function mirror(visit_id) {
+    if (deletedVisits[visit_id]) return;
     if (!navigator.storage || !navigator.storage.getDirectory) return;
     clearTimeout(mirrorTimers[visit_id]);
     mirrorTimers[visit_id] = setTimeout(async () => {
+      if (deletedVisits[visit_id]) return;
       try {
         const recs = (await getAll('log', 'visit', visit_id)).sort((a, b) => a.seq - b.seq);
+        if (deletedVisits[visit_id]) return;
         const root = await navigator.storage.getDirectory();
         const fh = await root.getFileHandle('visit_' + visit_id + '_log.jsonl', { create: true });
         const w = await fh.createWritable();
         await w.write(recs.map(r => JSON.stringify(r)).join('\n') + '\n');
         await w.close();
+        if (deletedVisits[visit_id]) { await removeMirrorFile(visit_id); return; }
         await put('kv', { k: 'mirror_' + visit_id, v: { ts: C.isoLocal(), count: recs.length } });
+        if (deletedVisits[visit_id]) { await del('kv', 'mirror_' + visit_id); await removeMirrorFile(visit_id); }
       } catch (e) { /* mirror is best effort; the IndexedDB copy is primary */ }
     }, 400);
   }
+  async function removeMirrorFile(visit_id) {
+    if (!navigator.storage || !navigator.storage.getDirectory) return;
+    try {
+      const root = await navigator.storage.getDirectory();
+      await root.removeEntry('visit_' + visit_id + '_log.jsonl');
+    } catch (e) { /* already gone or private FS unavailable */ }
+  }
+  async function deleteVisit(visit_id) {
+    deletedVisits[visit_id] = true;
+    clearTimeout(mirrorTimers[visit_id]);
+    delete mirrorTimers[visit_id];
+    await queue;
+    await wipeVisitStores(visit_id);
+    await queue;
+    await wipeVisitStores(visit_id);
+  }
+  async function wipeVisitStores(visit_id) {
+    await deleteByIndex('log', 'visit', visit_id);
+    await deleteByIndex('photos', 'visit', visit_id);
+    await del('visits', visit_id);
+    await del('kv', 'mirror_' + visit_id);
+    delete tails[visit_id];
+    await removeMirrorFile(visit_id);
+  }
 
-  self.FDDB = { open, get, put, getAll, append, uuid, deviceId,
+  self.FDDB = { open, get, put, del, getAll, append, uuid, deviceId, deleteVisit,
     async visitRecords(id) { return (await getAll('log', 'visit', id)).sort((a, b) => a.seq - b.seq); },
     async listVisits() { return (await getAll('visits')).sort((a, b) => (b.created || '').localeCompare(a.created || '')); },
     putVisit(v) { return put('visits', v); },

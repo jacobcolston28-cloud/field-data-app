@@ -68,6 +68,7 @@
     if (!meta) { V = null; return; }
     const records = await D.visitRecords(id);
     V = { meta, records, state: C.buildState(records) };
+    if (C.needsExampleFill(meta, V.state)) await applyExampleSeed();
   }
   async function rec(fields) {
     const r = await D.append(V.meta.visit_id, fields);
@@ -166,9 +167,10 @@
       '<button class="btn primary big" data-act="new">+ New visit</button><button class="btn" data-act="newex">+ Practice visit (EXAMPLE data)</button><div id="vlist" class="list"></div><div id="storage" class="small"></div>';
   };
   async function fillHome() {
+    await fillEmptyPracticeVisits();
     const vs = await D.listVisits();
     const el = $('#vlist'); if (!el) return;
-    el.innerHTML = vs.length ? vs.map(v => '<button class="litem" data-go="v/' + v.visit_id + '/site"><b>' + esc(v.label || '(no site code yet)') + '</b><span>' + esc(v.visit_id) + ' \u00b7 started ' + esc(C.fmtET(v.created)) + (v.example ? ' \u00b7 EXAMPLE' : '') + '</span></button>').join('') : '<p class="small">No visits on this phone yet.</p>';
+    el.innerHTML = vs.length ? vs.map(v => '<div class="vrow"><button class="litem" data-go="v/' + v.visit_id + '/site"><b>' + esc(v.label || '(no site code yet)') + '</b><span>' + esc(v.visit_id) + ' \u00b7 started ' + esc(C.fmtET(v.created)) + (v.example ? ' \u00b7 EXAMPLE' : '') + '</span></button><button class="vdel" data-delvisit="' + esc(v.visit_id) + '" aria-label="Delete visit ' + esc(v.label || v.visit_id) + '">Delete</button></div>').join('') : '<p class="small">No visits on this phone yet.</p>';
     const st = $('#storage');
     if (navigator.storage && navigator.storage.estimate) {
       const e = await navigator.storage.estimate();
@@ -194,7 +196,8 @@
       textField('site.code_edition', 'Code edition in force', { placeholder: 'e.g. NEC 2023' }) +
       textField('site.address', 'Address (optional, never used in file names)') +
       textField('notes.site', 'Site notes') +
-      navBar('', vp('gear'));
+      navBar('', vp('gear')) +
+      '<button class="btn danger" data-delvisit="' + esc(V.meta.visit_id) + '">Delete this visit</button>';
   };
 
   SCREENS.gear = function () {
@@ -687,9 +690,67 @@
     const id = 'V' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + D.uuid().slice(0, 4).toUpperCase();
     await D.putVisit({ visit_id: id, created: C.isoLocal(d), label: '', example: !!example });
     V = null; await loadVisit(id);
-    await rec({ kind: 'set', field: 'site.visit_date', value: C.isoLocal(d).slice(0, 10), unit: '', screen: 'site' });
-    await rec({ kind: 'set', field: 'site.visit_no', value: 1, unit: '', screen: 'site' });
+    if (!example) {
+      await rec({ kind: 'set', field: 'site.visit_date', value: C.isoLocal(d).slice(0, 10), unit: '', screen: 'site' });
+      await rec({ kind: 'set', field: 'site.visit_no', value: 1, unit: '', screen: 'site' });
+    }
     go('v/' + id + '/site');
+  }
+  async function applyExampleSeed() {
+    const seed = C.exampleVisitSeed({ visitDate: val('site.visit_date') || C.isoLocal().slice(0, 10) });
+    for (const f of seed.fields) {
+      const cur = S().fields[f.field];
+      if (cur && cur.value !== null && cur.value !== undefined && cur.value !== '') continue;
+      await rec({ kind: 'set', field: f.field, value: f.value, unit: f.unit || '', meter: f.meter, range: f.range, entered: f.entered, screen: f.field.split('.')[0] === 'pt' ? 'pt' : (f.field.split('.')[0] === 'equip' || f.field.split('.')[0] === 'pre' ? 'gear' : f.field.split('.')[0]), location: f.location, distance_ft: f.distance_ft });
+    }
+    for (const s of seed.skips) {
+      if (S().skips[s.field] && S().skips[s.field].kind === 'skip') continue;
+      await rec({ kind: 'skip', field: s.field, reason_code: s.reason_code, note: s.note, auto: !!s.auto, screen: 'gear' });
+    }
+  }
+  async function fillEmptyPracticeVisits() {
+    const vs = await D.listVisits();
+    const keep = V;
+    for (const meta of vs) {
+      if (!meta.example) continue;
+      const records = await D.visitRecords(meta.visit_id);
+      const state = C.buildState(records);
+      if (!C.needsExampleFill(meta, state)) continue;
+      V = { meta, records, state };
+      await applyExampleSeed();
+    }
+    V = keep;
+  }
+  function askDeleteVisit(id) {
+    D.get('visits', id).then(meta => {
+      if (!meta) return;
+      const name = meta.label || '(no site code yet)';
+      const kind = meta.example ? 'practice visit' : 'site visit';
+      openSheet('<h2>Delete this ' + kind + '?</h2><p>This removes <b>' + esc(name) + '</b> (' + esc(meta.visit_id) + ') and every reading, note, and photo stored with it on this phone. This cannot be undone.</p>' +
+        '<button class="btn danger big" data-act="delvisitok" data-id="' + esc(id) + '">Delete visit</button>' +
+        '<button class="btn ghost" data-act="sheetcancel">Keep visit</button>');
+    }).catch(() => toast('Could not open delete confirmation'));
+  }
+  async function confirmDeleteVisit(id) {
+    closeSheet(true);
+    const viewing = V && V.meta.visit_id === id;
+    await D.deleteVisit(id);
+    if (viewing) {
+      try {
+        const drop = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && (k.indexOf('fd_txt_') === 0 || k === 'fd_kp' || k === 'fd_photo_ctx')) drop.push(k);
+        }
+        drop.forEach(k => sessionStorage.removeItem(k));
+      } catch (e) { /* session cleanup is best effort */ }
+    }
+    try {
+      if ((sessionStorage.getItem('fd_route') || '').indexOf('/' + id) >= 0) sessionStorage.removeItem('fd_route');
+    } catch (e) { /* session cleanup is best effort */ }
+    if (V && V.meta.visit_id === id) { V = null; lastSaved = null; go(''); }
+    else await render();
+    toast('Visit deleted');
   }
   async function setGear(id, v) {
     const k = 'equip.' + id + '.on_hand';
@@ -748,7 +809,8 @@
   document.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     const ds = b.dataset;
-    if (ds.go) { closeSheet(true); go(ds.go); return; }
+    if (ds.delvisit) { askDeleteVisit(ds.delvisit); return; }
+    if (ds.go !== undefined) { closeSheet(true); go(ds.go); return; }
     if (ds.key) { if (kp && kp.keys === null && kp.kind !== 'volts' && kp.kind !== 'ma') return simpleKey(ds.key); return keyPress(ds.key); }
     if (ds.kmeter) { kp.meter = ds.kmeter; drawKeypad(); return; }
     if (ds.krange) { kp.range = ds.krange; drawKeypad(); return; }
@@ -786,6 +848,7 @@
     const act = ds.act;
     if (act === 'new') return newVisit(false);
     if (act === 'newex') return newVisit(true);
+    if (act === 'delvisitok') return confirmDeleteVisit(ds.id);
     if (act === 'addloc') return addLocation();
     if (act === 'allgear') { for (const g of C.EQUIPMENT) if (val('equip.' + g.id + '.on_hand') !== 'Y') await rec({ kind: 'set', field: 'equip.' + g.id + '.on_hand', value: 'Y', unit: '', screen: 'gear' }); await autoSkips(); render(); return; }
     if (act === 'sheetcancel') { closeSheet(); if (kp && !kp.keys) kp = null; return; }
