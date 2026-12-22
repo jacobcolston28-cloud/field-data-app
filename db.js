@@ -90,6 +90,7 @@
   }
   function append(visit_id, fields) {
     const job = queue.then(async () => {
+      if (deletedVisits[visit_id]) throw new Error('visit deleted');
       const tail = await loadTail(visit_id);
       const now = new Date();
       const r = Object.assign({
@@ -142,6 +143,11 @@
     clearTimeout(mirrorTimers[visit_id]);
     delete mirrorTimers[visit_id];
     await queue;
+    await wipeVisitStores(visit_id);
+    await queue;
+    await wipeVisitStores(visit_id);
+  }
+  async function wipeVisitStores(visit_id) {
     await deleteByIndex('log', 'visit', visit_id);
     await deleteByIndex('photos', 'visit', visit_id);
     await del('visits', visit_id);

@@ -553,7 +553,6 @@
     const add = (field, value, unit, extra) => {
       fields.push(Object.assign({ field, value, unit: unit || '' }, extra || {}));
     };
-    add('site.site_id', 'EXAMPLE-POOL-01');
     add('site.job_no', 'EXAMPLE-JOB-1001');
     add('site.visit_no', 1);
     add('site.visit_date', visitDate);
@@ -624,6 +623,7 @@
     add('clamp.loop_r_ohm', 1.6, 'ohm');
     add('clamp.current_a', 0.014, 'A');
     add('clamp.notes', 'EXAMPLE — clamped on the bonding jumper at the equipment pad.');
+    add('site.site_id', 'EXAMPLE-POOL-01');
     return {
       fields,
       skips: [{ field: 'gnd', reason_code: 'equipment', note: 'AEMC 4620 ground tester not on hand', auto: true }],
@@ -631,10 +631,14 @@
   }
   function needsExampleFill(meta, state) {
     if (!meta || !meta.example || !state) return false;
-    const sid = state.fields['site.site_id'];
-    if (sid && sid.value) return false;
+    if (state.photos && state.photos.length) return false;
+    for (const k in state.skips) {
+      if (state.skips[k] && state.skips[k].kind === 'skip') return false;
+    }
     for (const k in state.fields) {
-      if (k.indexOf('pt.') === 0 && state.fields[k].value !== null && state.fields[k].value !== '') return false;
+      if (k === 'site.visit_date' || k === 'site.visit_no') continue;
+      const v = state.fields[k].value;
+      if (v !== null && v !== undefined && v !== '') return false;
     }
     return true;
   }

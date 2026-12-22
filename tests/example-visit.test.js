@@ -107,6 +107,17 @@ test('needsExampleFill is true only for empty practice visits', () => {
   assert.strictEqual(C.needsExampleFill({ example: false }, empty), false);
   const filled = C.buildState(seed().fields.map((f, i) => Object.assign({ kind: 'set', seq: i + 1, record_id: 'r' + i, ts: 't' }, f)));
   assert.strictEqual(C.needsExampleFill({ example: true }, filled), false);
+  const partial = C.buildState([
+    { kind: 'set', field: 'site.visit_date', value: '2026-12-08', seq: 1, record_id: 'a', ts: 't' },
+    { kind: 'set', field: 'site.visit_no', value: 1, seq: 2, record_id: 'b', ts: 't' },
+    { kind: 'set', field: 'notes.site', value: 'started typing', seq: 3, record_id: 'c', ts: 't' },
+  ]);
+  assert.strictEqual(C.needsExampleFill({ example: true }, partial), false);
+  const tapped = C.buildState([
+    { kind: 'set', field: 'site.visit_date', value: '2026-12-08', seq: 1, record_id: 'a', ts: 't' },
+    { kind: 'set', field: 'tap.T20k.r_meas_ohm', value: 19980, seq: 2, record_id: 'b', ts: 't' },
+  ]);
+  assert.strictEqual(C.needsExampleFill({ example: true }, tapped), false);
 });
 
 if (!process.exitCode) console.log('\n' + passed + ' tests passed');

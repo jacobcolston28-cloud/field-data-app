@@ -700,8 +700,8 @@
     const seed = C.exampleVisitSeed({ visitDate: val('site.visit_date') || C.isoLocal().slice(0, 10) });
     for (const f of seed.fields) {
       const cur = S().fields[f.field];
-      if (cur && String(cur.value) === String(f.value)) continue;
-      await rec({ kind: 'set', field: f.field, value: f.value, unit: f.unit || '', meter: f.meter, range: f.range, entered: f.entered, screen: 'site', location: f.location, distance_ft: f.distance_ft });
+      if (cur && cur.value !== null && cur.value !== undefined && cur.value !== '') continue;
+      await rec({ kind: 'set', field: f.field, value: f.value, unit: f.unit || '', meter: f.meter, range: f.range, entered: f.entered, screen: f.field.split('.')[0] === 'pt' ? 'pt' : (f.field.split('.')[0] === 'equip' || f.field.split('.')[0] === 'pre' ? 'gear' : f.field.split('.')[0]), location: f.location, distance_ft: f.distance_ft });
     }
     for (const s of seed.skips) {
       if (S().skips[s.field] && S().skips[s.field].kind === 'skip') continue;
@@ -729,18 +729,23 @@
       openSheet('<h2>Delete this ' + kind + '?</h2><p>This removes <b>' + esc(name) + '</b> (' + esc(meta.visit_id) + ') and every reading, note, and photo stored with it on this phone. This cannot be undone.</p>' +
         '<button class="btn danger big" data-act="delvisitok" data-id="' + esc(id) + '">Delete visit</button>' +
         '<button class="btn ghost" data-act="sheetcancel">Keep visit</button>');
-    });
+    }).catch(() => toast('Could not open delete confirmation'));
   }
   async function confirmDeleteVisit(id) {
     closeSheet(true);
+    const viewing = V && V.meta.visit_id === id;
     await D.deleteVisit(id);
+    if (viewing) {
+      try {
+        const drop = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && (k.indexOf('fd_txt_') === 0 || k === 'fd_kp' || k === 'fd_photo_ctx')) drop.push(k);
+        }
+        drop.forEach(k => sessionStorage.removeItem(k));
+      } catch (e) { /* session cleanup is best effort */ }
+    }
     try {
-      const drop = [];
-      for (let i = 0; i < sessionStorage.length; i++) {
-        const k = sessionStorage.key(i);
-        if (k && (k.indexOf('fd_txt_') === 0 || k === 'fd_kp' || k === 'fd_photo_ctx')) drop.push(k);
-      }
-      drop.forEach(k => sessionStorage.removeItem(k));
       if ((sessionStorage.getItem('fd_route') || '').indexOf('/' + id) >= 0) sessionStorage.removeItem('fd_route');
     } catch (e) { /* session cleanup is best effort */ }
     if (V && V.meta.visit_id === id) { V = null; lastSaved = null; go(''); }

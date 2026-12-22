@@ -51,6 +51,11 @@ async function main() {
   assert.strictEqual((await D.visitRecords(other)).length, 1);
   assert.strictEqual((await D.visitPhotos(other)).length, 1);
   assert.ok(await D.kvGet('mirror_' + other));
+  let rejected = false;
+  try { await D.append(id, { kind: 'set', field: 'notes.site', value: 'should not return', unit: '', screen: 'site' }); }
+  catch (e) { rejected = true; }
+  assert.ok(rejected, 'append after delete must be rejected');
+  assert.deepStrictEqual(await D.visitRecords(id), []);
   console.log('ok  deleteVisit removes one visit and leaves the other intact');
 }
 
