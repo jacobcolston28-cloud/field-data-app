@@ -13,4 +13,4 @@ The app runs in the phone's browser and keeps all visit data on the phone. After
 3. Tap **Add to Home screen**, then **Install** (or **Add**).
 4. Open the app from the new home screen icon. Wait for it to load once with signal, then check that it opens again with the phone in airplane mode.
 
-Use a practice visit (EXAMPLE data) to try the screens before a real visit.
+Use a practice visit (EXAMPLE data) to try the screens before a real visit. A new practice visit is filled with labeled EXAMPLE pool and stray-voltage readings so you can walk every screen. Delete any visit from the visits list or from the Site screen; the app asks you to confirm first, then removes that visit's readings, notes, and photos from the phone.

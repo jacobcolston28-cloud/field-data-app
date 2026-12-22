@@ -7,7 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.0-draft';
+  const APP_VERSION = '0.1.1-draft';
   const SCHEMA_VERSION = 1;
   const CALC_VERSION = 'calc-0.1-draft';
 
@@ -41,7 +41,7 @@
     { id: 'fluke87v', label: 'Fluke 87V (volts)', serial: true },
     { id: 'bm869s_1', label: 'Brymen BM869S #1 (mA)', serial: true },
     { id: 'bm869s_2', label: 'Brymen BM869S #2 (mA)', serial: true },
-    { id: 'shunt_box', label: 'Shunt box', serial: true },
+    { id: 'shunt_box', label: 'NEV-50 Lite shunt box', serial: true },
     { id: 'ref_rod', label: 'Reference rod and leads', serial: false },
     { id: 'tape', label: 'Tape measure / wheel', serial: false },
     { id: 'aemc6417', label: 'AEMC 6417 clamp ground tester', serial: true },
@@ -546,8 +546,102 @@
   }
   function round(v, n) { const p = Math.pow(10, n); return Math.round(v * p) / p; }
 
+  // Practice visit: complete, clearly labeled EXAMPLE pool / stray-voltage readings.
+  function exampleVisitSeed(opts) {
+    const visitDate = (opts && opts.visitDate) || isoLocal().slice(0, 10);
+    const fields = [];
+    const add = (field, value, unit, extra) => {
+      fields.push(Object.assign({ field, value, unit: unit || '' }, extra || {}));
+    };
+    add('site.site_id', 'EXAMPLE-POOL-01');
+    add('site.job_no', 'EXAMPLE-JOB-1001');
+    add('site.visit_no', 1);
+    add('site.visit_date', visitDate);
+    add('site.engineer', 'EXAMPLE Engineer');
+    add('site.pool_type', 'Residential in-ground');
+    add('site.construction_status', 'Observed');
+    add('site.condition', 'wet');
+    add('site.code_edition', 'NEC 2023 (EXAMPLE)');
+    add('notes.site', 'EXAMPLE DATA — practice visit only. Not a real site. These pool and stray-voltage readings are invented for training.');
+
+    const gear = [
+      ['fluke87v', 'Y', 'EXAMPLE-87V-001', '2027-06-30'],
+      ['bm869s_1', 'Y', 'EXAMPLE-BM1-001', '2027-06-30'],
+      ['bm869s_2', 'Y', 'EXAMPLE-BM2-001', '2027-06-30'],
+      ['shunt_box', 'Y', 'EXAMPLE-NEV-50-LITE', '2027-06-30'],
+      ['ref_rod', 'Y'],
+      ['tape', 'Y'],
+      ['aemc6417', 'Y', 'EXAMPLE-6417-001', '2027-06-30'],
+      ['aemc4620', 'N'],
+    ];
+    for (const g of gear) {
+      add('equip.' + g[0] + '.on_hand', g[1]);
+      if (g[2]) { add('equip.' + g[0] + '.serial', g[2]); add('equip.' + g[0] + '.cal_due', g[3]); }
+    }
+    add('pre.lead_zero_v', 0.0002, 'V', { meter: 'Fluke 87V', range: 'mV', entered: '0.2 mV' });
+    add('pre.noise_floor_v', 0.0018, 'V', { meter: 'Fluke 87V', range: 'mV', entered: '1.8 mV' });
+    add('pre.fuse_ok', 'Y');
+
+    const tapR = { T20k: 19980, T10k: 10040, T3k: 3012, T1k: 998, T500: 502, T200: 199.4 };
+    for (const t of TAPS) add('tap.' + t.code + '.r_meas_ohm', tapR[t.code], 'ohm');
+
+    add('ref.gec_to_remote_ft', 82, 'ft');
+    add('ref.ref_from_wall_ft', 28, 'ft');
+    add('ref.rod_depth_in', 18, 'in');
+    add('ref.probe_r_ohm', 46.2, 'ohm');
+    add('ref.notes', 'EXAMPLE — remote rod in the lawn beyond the fence, 82 ft (24.99 m) from the GEC.');
+
+    const locs = [
+      { id: 'L1', desc: 'EXAMPLE — deep end, stainless ladder', station: 8, gec: 16, voc1: 1.240 },
+      { id: 'L2', desc: 'EXAMPLE — west wall, mid-pool', station: 24, gec: 22, voc1: 1.080 },
+      { id: 'L3', desc: 'EXAMPLE — shallow end, entry steps', station: 40, gec: 30, voc1: 0.920 },
+    ];
+    const kTap = { T20k: 0.968, T10k: 0.930, T3k: 0.820, T1k: 0.635, T500: 0.488, T200: 0.322 };
+    for (const loc of locs) {
+      add('loc.' + loc.id + '.added', 'Y', '', { location: loc.id });
+      add('loc.' + loc.id + '.desc', loc.desc, '', { location: loc.id });
+      add('loc.' + loc.id + '.station_ft', loc.station, 'ft', { location: loc.id });
+      add('loc.' + loc.id + '.gec_dist_ft', loc.gec, 'ft', { location: loc.id });
+      add('loc.' + loc.id + '.notes', 'EXAMPLE — 1–5 ft (0.30–1.52 m) deck grid at this location.', '', { location: loc.id });
+      for (let d = 1; d <= 5; d++) {
+        const voc = round(loc.voc1 - (d - 1) * 0.075, 3);
+        const p = 'pt.' + loc.id + '.' + d;
+        const extraBase = { location: loc.id, distance_ft: d };
+        const vocRange = Math.abs(voc) < 0.6 ? 'mV' : '6V';
+        const vocEntered = vocRange === 'mV' ? (voc * 1000).toFixed(1) + ' mV' : voc.toFixed(3) + ' V';
+        add(p + '.voc_v', voc, 'V', Object.assign({ meter: 'Fluke 87V', range: vocRange, entered: vocEntered }, extraBase));
+        for (const t of TAPS) {
+          const vsh = round(voc * kTap[t.code], 3);
+          const ima = round(vsh / tapR[t.code] * 1000, 4);
+          const vRange = Math.abs(vsh) < 0.6 ? 'mV' : '6V';
+          const vEntered = vRange === 'mV' ? (vsh * 1000).toFixed(1) + ' mV' : vsh.toFixed(3) + ' V';
+          const iRange = Math.abs(ima) < 0.5 ? '500uA' : '5000uA';
+          add(p + '.' + t.code + '.vsh_v', vsh, 'V', Object.assign({ meter: 'Fluke 87V', range: vRange, entered: vEntered }, extraBase));
+          add(p + '.' + t.code + '.i_ma', ima, 'mA', Object.assign({ meter: 'BM869S #1', range: iRange, entered: ima.toFixed(4) + ' mA' }, extraBase));
+        }
+      }
+    }
+    add('clamp.loop_r_ohm', 1.6, 'ohm');
+    add('clamp.current_a', 0.014, 'A');
+    add('clamp.notes', 'EXAMPLE — clamped on the bonding jumper at the equipment pad.');
+    return {
+      fields,
+      skips: [{ field: 'gnd', reason_code: 'equipment', note: 'AEMC 4620 ground tester not on hand', auto: true }],
+    };
+  }
+  function needsExampleFill(meta, state) {
+    if (!meta || !meta.example || !state) return false;
+    const sid = state.fields['site.site_id'];
+    if (sid && sid.value) return false;
+    for (const k in state.fields) {
+      if (k.indexOf('pt.') === 0 && state.fields[k].value !== null && state.fields[k].value !== '') return false;
+    }
+    return true;
+  }
+
   return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, TAPS, BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
     SKIP_REASONS, EDIT_REASONS, isoLocal, fmtET, canonical, sha256Hex, sha256Bytes, hashRecord, verifyChain, buildState,
     skipFor, skipText, input, fieldStatus, rangeFlags, k20Words, targetWords, pointCalcs, calcText, locations, pointsWithData,
-    pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, fmtV, fmtFt, fmtIn, parseKey, round };
+    pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, fmtV, fmtFt, fmtIn, parseKey, round,
+    exampleVisitSeed, needsExampleFill };
 });

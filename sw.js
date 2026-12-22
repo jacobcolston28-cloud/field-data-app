@@ -1,5 +1,5 @@
 /* Offline shell: cache-first for the app files. DRAFT. */
-const CACHE = 'fd-shell-0.1.0-draft-b8';
+const CACHE = 'fd-shell-0.1.1-draft-b1';
 const SHELL = ['./', 'index.html', 'app.css', 'core.js', 'db.js', 'zip.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
