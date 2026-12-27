@@ -6,6 +6,8 @@ DRAFT. This is a field data entry app for stray voltage and pool contact measure
 
 The app runs in the phone's browser and keeps all visit data on the phone. After the first load, it works with no signal, because the phone stores the app files for offline use. Nothing is uploaded to a server. To move data off the phone, export the visit package from the app.
 
+The visit workflow records pool shell, bonding, deck, and water; 20 kΩ and 300 Ω shunt sag; 2-point remote-rod qualification; and utility isolator plus CATV/coax/metallic-pipe bypass checks. Distances and depths show US customary units first, with metric in parentheses.
+
 ## Installing on an Android phone (Chrome)
 
 1. Open https://jacobcolston28-cloud.github.io/field-data-app/ in Chrome while online.

@@ -15,18 +15,19 @@
   const STEPS = [
     { id: 'site', label: 'Site' }, { id: 'gear', label: 'Gear' }, { id: 'taps', label: 'Taps' },
     { id: 'ref', label: 'Reference' }, { id: 'locs', label: 'Locations' }, { id: 'gnd', label: '4620' },
-    { id: 'clamp', label: '6417' }, { id: 'review', label: 'Review' }, { id: 'export', label: 'Export' },
+    { id: 'clamp', label: '6417' }, { id: 'iso', label: 'Isolator' }, { id: 'review', label: 'Review' }, { id: 'export', label: 'Export' },
   ];
   const WHY = {
-    site: 'Use a site code, not an address. The code goes on every file; the address stays out of file names.',
+    site: 'Use a site code, not an address. Record the pool shell, bonding, deck, and water so 20 k\u03a9 and 300 \u03a9 readings can be judged against the right source impedance.',
     gear: 'Check off what is on the truck. Sections that need missing gear are skipped with the reason, and you can still measure anyway. Lead zero and the noise floor tell you what a small reading means.',
     taps: 'Measure each shunt tap once with leads on. Every calculation uses these measured values, not the nominal ones.',
-    ref: 'The remote-earth reference sets the zero for every reading, so record where it is and how far it is from the GEC.',
+    ref: 'The remote-earth reference sets the zero for every reading. Record the first distance, then a second qualifying distance or nearby neighbor rods and lot spacing so a suburban 90\u2013100 ft (27\u201330 m) rod is not treated as true remote earth.',
     locs: 'Number the locations in walk order. Station and distance from the GEC let each point be placed on the site drawing and heat map.',
     loc: 'Pick the deck distance for this point, then read Voc and each tap. Photos are tied to this location.',
     pt: 'Read Voc first with the Fluke alone, then each tap from 20 k\u03a9 down. Flags are warnings only; the reading is always kept.',
     gnd: 'Only if the 4620 is on site. A fall-of-potential reading gives the electrode resistance used to judge the reference and the bond path.',
     clamp: 'A clamp loop reading checks the ground path without disconnecting it.',
+    iso: 'Check the utility neutral isolator and every CATV, coax, telecom, or metallic-pipe bypass. A clean isolator can still leave neighborhood NEV on the bond if a shield or pipe is connected.',
     review: 'One list of everything still open before leaving the site: skipped items, flags, blanks and edits.',
     export: 'Export after every few locations and before you leave. Share the zip to the job folder in Drive.',
   };
@@ -115,7 +116,9 @@
     }
     const sec = C.SECTIONS.find(x => x.prefix === k); if (sec) return sec.label;
     if (/^pt\.L\d+$/.test(k)) return 'All readings at ' + k.slice(3);
-    return k.replace(/^(\w+)\./, (a, b) => ({ site: 'Site ', equip: 'Gear ', pre: 'Pre-check ', tap: 'Tap ', ref: 'Reference ', loc: 'Location ', gnd: '4620 ', clamp: '6417 ', notes: 'Notes ' }[b] || a)).replace(/[._]/g, ' ');
+    const s300 = /^pt\.(L\d+)\.(\d+)\.shunt300_(vsh_v|i_ma)$/.exec(k);
+    if (s300) return s300[1] + ' · ' + s300[2] + ' ft · 300 \u03a9 ' + (s300[3] === 'i_ma' ? 'current' : 'Vsh');
+    return k.replace(/^(\w+)\./, (a, b) => ({ site: 'Site ', equip: 'Gear ', pre: 'Pre-check ', tap: 'Tap ', ref: 'Reference ', loc: 'Location ', gnd: '4620 ', clamp: '6417 ', iso: 'Isolator ', notes: 'Notes ' }[b] || a)).replace(/[._]/g, ' ');
   }
   function editCount(key) { return Math.max(0, (S().history[key] || []).filter(r => r.kind === 'set' || r.kind === 'void').length - 1); }
 
@@ -190,6 +193,11 @@
       textField('site.visit_date', 'Visit date', { type: 'date' }) +
       textField('site.engineer', 'Engineer') +
       chips('site.pool_type', 'Pool type', ['Residential in-ground', 'Commercial', 'Spa / hot tub', 'Above-ground', 'Other']) +
+      chips('site.pool_shell', 'Pool shell / wall type', C.POOL_SHELLS.map(s => ({ v: s.code, l: s.label }))) +
+      chips('site.pool_bonding', 'Bonding', C.POOL_BONDING.map(s => ({ v: s.code, l: s.label }))) +
+      chips('site.deck_type', 'Deck type', C.POOL_DECK.map(s => ({ v: s.code, l: s.label }))) +
+      chips('site.water_type', 'Pool water', C.POOL_WATER.map(s => ({ v: s.code, l: s.label }))) +
+      poolGuidanceBanner() +
       chips('site.construction_status', 'Construction (how known)', ['Observed', 'Documented', 'Inferred', 'Unknown']) +
       chips('site.condition', 'Deck condition for this visit', [{ v: 'wet', l: 'Wet' }, { v: 'dry', l: 'Dry' }]) +
       '<div class="fnote">Used for every point unless a point has its own wet or dry setting.</div>' +
@@ -237,17 +245,26 @@
       if (i.ok && Math.abs(i.v - t.nominal) / t.nominal > 0.05) note += ' \u2013 <span class="warn">' + ((i.v - t.nominal) / t.nominal * 100).toFixed(1) + '% from nominal: check the tap and leads.</span>';
       h += numField(k, t.label + ' tap, measured', 'ohm', { note, locked });
     }
+    h += numField('tap.T300.r_meas_ohm', '300 \u03a9 diagnostic shunt, measured', 'ohm', { locked, note: 'Used with the 20 k\u03a9 tap to compute voltage sag on high-impedance shells. Nominal 300 \u03a9.' });
     return h + navBar(vp('gear'), vp('ref'));
   };
 
   SCREENS.ref = function () {
     const locked = !!skipOf('ref');
     const rw = C.input(S(), 'ref.ref_from_wall_ft');
+    const q = C.remoteRodCheck(S());
     return '<h1>Remote-earth reference</h1>' + why('ref') + sectionBanner('ref') +
       numField('ref.gec_to_remote_ft', 'Distance GEC to remote earth', 'ft', { locked }) +
-      numField('ref.ref_from_wall_ft', 'Reference electrode from pool wall', 'ft', { locked, note: rw.ok && rw.v < 10 ? 'Under 10 ft from the pool wall (information only).' : '' }) +
+      numField('ref.ref_from_wall_ft', 'Reference electrode from pool wall', 'ft', { locked, note: rw.ok && rw.v < 10 ? 'Under 10 ft (3.05 m) from the pool wall (information only).' : '' }) +
       numField('ref.rod_depth_in', 'Rod depth', 'in', { locked }) +
       numField('ref.probe_r_ohm', 'Probe resistance to earth', 'ohm', { locked }) +
+      '<h2>2-point remote-rod qualification</h2>' +
+      '<p class="small">Record a second remote-rod distance to qualify the 2-point check. Also note nearby neighbor ground rods and lot spacing. A single unqualified ~90\u2013100 ft (27\u201330 m) rod is a lower bound.</p>' +
+      numField('ref.second_distance_ft', 'Second remote-rod distance from GEC', 'ft', { locked, note: q.qualified ? '2-point check qualified.' : 'Leave blank if only one rod was driven.' }) +
+      chips('ref.nearby_neighbor_rods', 'Nearby neighbor ground rods', [{ v: 'Y', l: 'Yes, neighboring rods' }, { v: 'N', l: 'No / isolated lot' }], { locked }) +
+      numField('ref.neighbor_spacing_ft', 'Neighbor ground-rod / side-yard spacing', 'ft', { locked }) +
+      numField('ref.lot_spacing_ft', 'Lot spacing', 'ft', { locked }) +
+      (q.warning ? '<div class="banner warnban"><div><b>' + (q.lower_bound ? 'Lower bound. ' : '') + '</b>' + esc(q.warning) + '</div></div>' : '') +
       textField('ref.notes', 'Reference notes', { locked }) +
       navBar(vp('taps'), vp('locs'));
   };
@@ -288,8 +305,12 @@
   // Point entry: Voc then each tap Vsh and current, with an inline keypad.
   SCREENS.pt = function (r) {
     const L = r.a, d = r.b, p = 'pt.' + L + '.' + d;
-    const keys = C.pointKeys(L, d);
+    const keys = C.pointKeys(L, d).concat([
+      { key: p + '.shunt300_vsh_v', kind: 'volts', label: '300 \u03a9 Vsh' },
+      { key: p + '.shunt300_i_ma', kind: 'ma', label: '300 \u03a9 current' },
+    ]);
     const c = C.pointCalcs(S(), L, d);
+    const g = C.poolShellGuidance(S(), L, d);
     const pSkip = skipOf(p) || skipOf('pt.' + L) || skipOf('pt');
     let sel = (kp && kp.point === p) ? kp.key : null;
     if (!sel) { const sv = JSON.parse(sessionStorage.getItem('fd_kp') || 'null'); if (sv && sv.key && sv.key.indexOf(p + '.') === 0) sel = sv.key; }
@@ -309,12 +330,15 @@
     h += '<div class="grid"><div class="gh">Tap</div><div class="gh">Vsh</div><div class="gh">Current</div>' +
       '<div class="gl">Voc</div><div class="span2">' + cell(p + '.voc_v', 'volts') + '</div>';
     for (const t of C.TAPS) h += '<div class="gl">' + t.label + '</div>' + cell(p + '.' + t.code + '.vsh_v', 'volts') + cell(p + '.' + t.code + '.i_ma', 'ma');
+    h += '<div class="gl">300 \u03a9</div>' + cell(p + '.shunt300_vsh_v', 'volts') + cell(p + '.shunt300_i_ma', 'ma');
     h += '</div>';
     // live checks
     const k20 = c.k20.ok ? 'K20 ' + c.k20.v.toFixed(3) + ' \u2013 ' + c.k20.word : 'K20: ' + c.k20.why;
     const tg = c.target.ok ? c.target.word + ' (20 k\u03a9 tap)' : '';
-    const selFlags = flagsForKey(c, sel);
-    h += '<div class="live"><div>' + esc(k20) + '</div>' + (tg ? '<div>' + esc(tg) + '</div>' : '') + rsLine(c, sel) +
+    const selFlags = flagsForKey(c, sel).concat(g.flags);
+    const sagLine = g.sag.ok ? '300 \u03a9 sag from 20 k\u03a9: ' + Math.abs(g.sag.v).toFixed(1) + '% drop' : '';
+    h += '<div class="live"><div>' + esc(k20) + '</div>' + (tg ? '<div>' + esc(tg) + '</div>' : '') + (sagLine ? '<div>' + esc(sagLine) + '</div>' : '') + rsLine(c, sel) +
+      (g.high_z || g.sag.ok ? '<div class="warn">High-Z shell: a 300 \u03a9 shunt can sag ~40\u201345% even when 20 k\u03a9 is above 1.0 V. Steel-wall vinyl behaves like gunite.</div>' : '') +
       (selFlags.length ? '<div class="warn">' + selFlags.map(esc).join('<br>') + '</div>' : '') + '</div>';
     h += '<div class="ptbar"><button class="btn small" data-photo="' + L + '" data-dist="' + d + '" data-reading="' + esc(sel) + '">\ud83d\udcf7 Photo</button>' +
       '<button class="btn small ghost" data-skip="' + p + '" data-skiplabel="point ' + L + ' at ' + d + ' ft">Skip point</button>' +
@@ -393,7 +417,30 @@
     return '<h1>Clamp loop (AEMC 6417)</h1>' + why('clamp') + sectionBanner('clamp') +
       numField('clamp.loop_r_ohm', 'Loop resistance', 'ohm', { locked }) +
       numField('clamp.current_a', 'Leakage current', 'a', { locked }) +
-      textField('clamp.notes', 'Where clamped', { locked }) + navBar(vp('gnd'), vp('review'));
+      textField('clamp.notes', 'Where clamped', { locked }) + navBar(vp('gnd'), vp('iso'));
+  };
+  SCREENS.iso = function () {
+    const locked = !!skipOf('iso');
+    let h = '<h1>Utility isolator and telecom / metallic bypass</h1>' + why('iso') + sectionBanner('iso') +
+      '<div class="banner warnban"><div>' + esc(C.ISOLATOR_NOTE) + '</div></div>';
+    for (const chk of C.ISOLATOR_CHECKS) {
+      const prefix = 'iso.' + chk.id;
+      const st = val(prefix + '.status');
+      const sk = skipOf(prefix);
+      h += '<h2>' + esc(chk.label) + '</h2>';
+      if (sk) h += '<div class="banner skip"><div><b>Skipped.</b> ' + esc(C.skipText(sk)) + '</div><button class="btn" data-unskip="' + prefix + '">Measure anyway</button></div>';
+      else {
+        h += chips(prefix + '.status', 'Result', [{ v: 'pass', l: 'Pass' }, { v: 'fail', l: 'Fail' }, { v: 'skipped', l: 'Skipped' }], { locked }) +
+          numField(prefix + '.v', 'Voltage (optional)', 'volts', { locked }) +
+          numField(prefix + '.i_ma', 'Current (optional)', 'ma', { locked }) +
+          numField(prefix + '.r_ohm', 'Resistance (optional)', 'ohm', { locked }) +
+          textField(prefix + '.reason', 'Reason / notes', { locked, placeholder: st === 'fail' || st === 'skipped' ? 'Why this check failed or was skipped' : 'Optional' }) +
+          '<button class="btn ghost" data-skip="' + prefix + '" data-skiplabel="' + esc(chk.label) + '">Skip with reason</button>' +
+          '<button class="btn" data-photo="ISO" data-dist="" data-reading="' + esc(prefix + '.status') + '">\ud83d\udcf7 Photo of ' + esc(chk.label) + '</button>';
+      }
+    }
+    h += photoStrip('ISO', '') + textField('iso.notes', 'Isolator and bypass notes', { locked }) + navBar(vp('clamp'), vp('review'));
+    return h;
   };
 
   SCREENS.review = function () {
@@ -415,9 +462,20 @@
     h += '<details><summary><b>Range and advisory notes (' + adv.length + ' tap rows)</b></summary>' + adv.map(r => item(r, r.flags)).join('') + '</details>';
     h += '<h2>Edited (' + edited.length + ')</h2>' + (edited.map(k => '<button class="ritem" data-go="' + vp('hist/' + encodeURIComponent(k)) + '"><b>' + esc(keyLabel(k)) + '</b><span>' + editCount(k) + (editCount(k) === 1 ? ' edit' : ' edits') + ', now ' + esc(fmtValue(k, /_ma$/.test(k) ? 'ma' : /_v$/.test(k) ? 'volts' : /_ft$/.test(k) ? 'ft' : '') || val(k)) + '</span></button>').join('') || '<p class="small">None.</p>');
     h += '<h2>Blank readings (' + blanks.length + ')</h2>' + (blanks.slice(0, 40).map(r => '<div class="ritem"><b>' + esc(keyLabel(r.field_key)) + '</b></div>').join('') || '<p class="small">None.</p>');
+    const g = C.poolShellGuidance(st);
+    const q = C.remoteRodCheck(st);
+    const iso = C.isolatorResults(st);
+    h += '<h2>Pool shell and 300 \u03a9 sag</h2>' + (g.note || g.flags.length ? '<div class="ritem"><b>' + esc((C.POOL_SHELLS.find(s => s.code === g.shell) || {}).label || 'Shell not recorded') + '</b><span>' + esc([g.sag.ok ? ('sag ' + Math.abs(g.sag.v).toFixed(1) + '% drop') : '', g.flags.join(' · '), g.note].filter(Boolean).join(' — ')) + '</span></div>' : '<p class="small">No shell sag note yet.</p>');
+    h += '<h2>Remote-rod qualification</h2>' + (q.warning ? '<div class="ritem"><b>' + (q.lower_bound ? 'Lower bound' : 'Unqualified') + '</b><span>' + esc(q.warning) + '</span></div>' : '<p class="small">' + (q.qualified ? '2-point remote rod qualified.' : 'No remote-rod warning.') + '</p>');
+    h += '<h2>Isolator and bypass</h2>' + iso.map(r => '<div class="ritem"><b>' + esc(r.label) + '</b><span>' + esc((r.status || 'blank') + (r.reason ? ' · ' + r.reason : '') + (r.r_ohm !== null ? ' · ' + r.r_ohm + ' \u03a9' : '') + (r.v !== null ? ' · ' + C.fmtV(r.v) : '')) + '</span></div>').join('');
     h += '<h2>Photos</h2><p class="small">' + st.photos.length + ' photos' + (orphan.length ? ', ' + orphan.length + ' not tied to a location' : '') + '.</p>';
-    return h + navBar(vp('clamp'), vp('export'));
+    return h + navBar(vp('iso'), vp('export'));
   };
+  function poolGuidanceBanner() {
+    const g = C.poolShellGuidance(S());
+    if (!g.note && !g.flags.length) return '';
+    return '<div class="banner warnban"><div>' + (g.flags.length ? '<div class="warn">' + g.flags.map(esc).join('<br>') + '</div>' : '') + (g.note ? '<div>' + esc(g.note) + '</div>' : '') + '</div></div>';
+  }
 
   SCREENS.hist = function (r) {
     const k = decodeURIComponent(r.a);
@@ -573,7 +631,7 @@
     const cur = fmtValue(kp.key, kp.kind);
     host.innerHTML = '<div class="kpd"><div class="kdisp"><span class="klab">' + esc(kp.label) + (cur ? ' <small>now ' + esc(cur) + '</small>' : '') + '</span><span class="kbuf">' + (esc(kp.buf) || '<i>0</i>') + ' ' + esc(kp.unit) + '</span></div>' +
       (kp.kind === 'ft' ? '<div class="small mid">' + (kp.buf && isFinite(Number(kp.buf)) ? '= ' + (Number(kp.buf) * 0.3048).toFixed(2) + ' m' : 'feet') + '</div>' : '') +
-      (kp.kind === 'in' ? '<div class="small mid">' + (kp.buf && isFinite(Number(kp.buf)) ? '= ' + (Number(kp.buf) * 2.54).toFixed(1) + ' cm' : 'inches') + '</div>' : '') +
+      (kp.kind === 'in' ? '<div class="small mid">' + (kp.buf && isFinite(Number(kp.buf)) ? '= ' + (Number(kp.buf) * 25.4).toFixed(1) + ' mm' : 'inches') + '</div>' : '') +
       '<div class="keys">' + ['7', '8', '9', 'BS', '4', '5', '6', '-', '1', '2', '3', 'X', '0', '.', 'SKIP', 'NEXT'].map(k => {
         const lab = { BS: '\u232b', '-': '\u2212', X: 'Cancel', SKIP: 'Skip', NEXT: 'Save' }[k] || k;
         return '<button class="key k' + k.replace(/[^A-Z0-9]/g, '_') + '" data-key="' + k + '">' + lab + '</button>';
@@ -644,6 +702,7 @@
     add('site_map.json', JSON.stringify(sm, null, 1));
     let notes = '# Visit notes (DRAFT)\n\nVisit ' + meta.visit_id + '\n\n## Site\n\n' + (val('notes.site') || '(none)') + '\n';
     for (const L of C.locations(st)) notes += '\n## ' + L + ' ' + val('loc.' + L + '.desc') + '\n\n' + (val('loc.' + L + '.notes') || '(none)') + '\n';
+    notes += '\n## Isolator and bypass\n\n' + (val('iso.notes') || '(none)') + '\n';
     add('notes.md', notes);
     const prow = [];
     for (const p of st.photos) {
@@ -829,7 +888,7 @@
       if (ds.v === '' && /\.condition$/.test(k)) { await rec({ kind: 'void', field: k, reason: 'Cleared by operator', prev_value: val(k), screen: route().screen }); render(); return; }
       b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
       if (val(k) !== ds.v) await rec({ kind: 'set', field: k, value: ds.v, unit: '', screen: route().screen, prev_value: S().fields[k] ? S().fields[k].value : undefined, supersedes: S().fields[k] ? S().fields[k].record_id : undefined, reason: S().fields[k] ? 'Changed' : undefined });
-      if (k.startsWith('gnd.') || /\.condition$/.test(k)) render();
+      if (k.startsWith('gnd.') || k.startsWith('site.pool_') || k.startsWith('site.deck_') || k.startsWith('site.water_') || k.startsWith('ref.') || k.startsWith('iso.') || /\.condition$/.test(k)) render();
       return;
     }
     if (ds.gear) { await setGear(ds.gear, ds.v); render(); return; }

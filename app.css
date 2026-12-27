@@ -69,6 +69,7 @@ h2 { font-size: 19px; margin: 18px 0 6px; }
 .sec .btn { margin: 6px 0 0; }
 .banner { display: flex; flex-direction: column; gap: 6px; border: 2px solid #0b3d91; background: #e8eefb; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
 .banner.skip { border-color: #b98a00; background: #fff8e1; }
+.banner.warnban { border-color: #a30000; background: #fff4f0; }
 .banner .btn { margin: 0; }
 .secbar .btn { min-height: 48px; margin: 4px 0 8px; }
 .calc { font-size: 15px; font-weight: 600; margin: 4px 2px 8px; }
@@ -194,9 +195,20 @@ details .ritem { margin: 6px 0; }
   .kpd { padding: 3px 6px; }
   .live { line-height: 1.2; }
 }
-/* 360x800 point screen: collapse the live-checks box while the keypad is open (the same checks are on the Review screen),
-   and use 48 px keypad keys, so all four key rows stay on screen. */
+/* Point screen: collapse the live-checks box while the keypad is open (the same checks stay on Review and after the keypad closes),
+   so the extra 300 Ω row still leaves the keys on screen. */
+#main:has(.grid):has(#kp .kpd) .live { display: none; }
+#main:has(.grid):has(#kp .kpd) + #ver { display: none; }
+/* 360x800 point screen: use 48 px keypad keys so all four key rows stay on screen. */
 @media (max-height: 840px) {
-  #main:has(#kp .kpd) .grid + .live { display: none; }
   #main #kp .key, #main #kp .key.kBS, #main #kp .key.k_, #main #kp .key.kU, #main #kp .key.kSKIP, #main #kp .key.kNEXT { min-height: 48px; }
+}
+/* 390x844 and similar phones: tighten the point grid so Voc through 300 Ω plus the keypad stay usable. */
+@media (max-height: 900px) {
+  #main:has(.grid) { padding-top: 2px; }
+  .pthead { margin-bottom: 0; }
+  .cell { min-height: 32px; }
+  .grid { gap: 2px; }
+  .ptbar { margin-bottom: 2px; }
+  .ptbar .btn { min-height: 44px; }
 }

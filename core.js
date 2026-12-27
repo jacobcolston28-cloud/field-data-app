@@ -7,9 +7,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.1-draft';
+  const APP_VERSION = '0.1.2-draft';
   const SCHEMA_VERSION = 1;
-  const CALC_VERSION = 'calc-0.1-draft';
+  const CALC_VERSION = 'calc-0.1.2-draft';
 
   // Shunt box taps, highest first (the order they are read at a point).
   const TAPS = [
@@ -55,7 +55,35 @@
     { id: 'contact', prefix: 'pt', label: 'Contact readings (shunt box)', needs: ['fluke87v', 'shunt_box'] },
     { id: 'ground4620', prefix: 'gnd', label: 'Ground resistance (AEMC 4620)', needs: ['aemc4620'] },
     { id: 'clamp6417', prefix: 'clamp', label: 'Clamp loop (AEMC 6417)', needs: ['aemc6417'] },
+    { id: 'isolator', prefix: 'iso', label: 'Utility isolator and telecom/metallic bypass', needs: ['fluke87v'] },
   ];
+
+  // Pool shell source impedances from Georgia Piedmont 3D FEM (DRAFT).
+  const POOL_SHELLS = [
+    { code: 'gunite', label: 'Gunite / Shotcrete', z_ohm: 39, high_z: false },
+    { code: 'steel_vinyl', label: 'Steel-Wall Vinyl Liner', z_ohm: 44, high_z: false },
+    { code: 'polymer_vinyl', label: 'Polymer-Wall Vinyl Liner', z_ohm: 234, high_z: true },
+    { code: 'fiberglass', label: 'Fiberglass', z_ohm: 236, high_z: true },
+  ];
+  const POOL_BONDING = [
+    { code: 'ring8', label: '#8 AWG Cu ring only' },
+    { code: 'grid3ft', label: '3 ft (0.91 m) bonded Cu grid' },
+  ];
+  const POOL_DECK = [
+    { code: 'concrete', label: 'Concrete' },
+    { code: 'pavers', label: 'Pavers' },
+  ];
+  const POOL_WATER = [
+    { code: 'fresh', label: 'Fresh' },
+    { code: 'salt', label: 'Salt' },
+  ];
+  const HIGH_Z_SAG_NOTE = 'On high-impedance non-conductive shells (polymer-wall vinyl ~234 \u03a9 / fiberglass ~236 \u03a9), a 300 \u03a9 shunt can sag by ~40\u201345% (\u221243.1% in 3D FEM) even when open-circuit/20 k\u03a9 touch voltage is elevated (>1.0 V). Steel-wall vinyl (~44 \u03a9) behaves like gunite (~39 \u03a9).';
+  const ISOLATOR_CHECKS = [
+    { id: 'utility', label: 'Utility neutral isolator' },
+    { id: 'coax', label: 'CATV / coax shield isolation' },
+    { id: 'pipe', label: 'Metallic pipe / telecom bypass' },
+  ];
+  const ISOLATOR_NOTE = 'Even with a clean utility neutral isolator, neighboring ground domes can still earth-couple ~0.25 V under the deck (and invert a ~98 ft remote-rod reading). A single ~0.8 \u03a9 CATV/coax shield or metallic-pipe bypass can leak ~81% of neighborhood NEV back onto the bonded system, so verify coax/telecom/metallic-pipe isolation before concluding an isolator failed.';
 
   const SKIP_REASONS = [
     { code: 'equipment', label: 'Equipment not on hand' },
@@ -249,7 +277,90 @@
   }
   function fmtIn(inch) {
     if (inch === null || inch === undefined || !isFinite(inch)) return '';
-    return Number(inch).toFixed(1) + ' in (' + (inch * 2.54).toFixed(1) + ' cm)';
+    return Number(inch).toFixed(1) + ' in (' + (inch * 25.4).toFixed(1) + ' mm)';
+  }
+  function fieldText(state, key) {
+    const f = state.fields[key];
+    if (!f || f.value === null || f.value === undefined || f.value === '') return '';
+    return f.value;
+  }
+  function isHighZShell(code) {
+    const s = POOL_SHELLS.find(x => x.code === code);
+    return !!(s && s.high_z);
+  }
+  function shuntSagPct(v20, v300) {
+    const a = Number(v20), b = Number(v300);
+    if (v20 === null || v20 === undefined || v20 === '' || v300 === null || v300 === undefined || v300 === '' || !isFinite(a) || !isFinite(b))
+      return { ok: false, why: 'Need both 20 k\u03a9 and 300 \u03a9 readings' };
+    if (a === 0) return { ok: false, why: '20 k\u03a9 reading is zero' };
+    return { ok: true, v: (b - a) / a * 100 };
+  }
+  function poolTargetFlags(v) {
+    const flags = [];
+    if (v === null || v === undefined || !isFinite(v)) return flags;
+    const av = Math.abs(v);
+    if (av > 0.5) flags.push('Above 0.5 V pool target on 20 k\u03a9');
+    if (av > 1.0) flags.push('Above 1.0 V homeowner practical threshold');
+    return flags;
+  }
+  function poolShellGuidance(state, loc, dist) {
+    const shell = String(fieldText(state, 'site.pool_shell') || '');
+    const high_z = isHighZShell(shell);
+    const flags = [];
+    let v20 = null, v300 = null, sag = { ok: false, why: 'Need both 20 k\u03a9 and 300 \u03a9 readings' };
+    const take = (L, d) => {
+      const a = input(state, 'pt.' + L + '.' + d + '.T20k.vsh_v');
+      const b = input(state, 'pt.' + L + '.' + d + '.shunt300_vsh_v');
+      if (a.ok) {
+        v20 = a.v;
+        for (const f of poolTargetFlags(a.v)) if (flags.indexOf(f) < 0) flags.push(f);
+      }
+      if (b.ok) v300 = b.v;
+      if (a.ok && b.ok && !sag.ok) sag = shuntSagPct(a.v, b.v);
+    };
+    if (loc && dist) take(loc, dist);
+    else {
+      for (const L of locations(state)) for (const d of pointsWithData(state, L)) take(L, d);
+    }
+    let note = '';
+    if (high_z || sag.ok) {
+      note = HIGH_Z_SAG_NOTE;
+      if (sag.ok) note = '300 \u03a9 shunt sag from 20 k\u03a9: ' + sag.v.toFixed(1) + '%. ' + note;
+    }
+    return { shell, high_z, sag, flags, note, v20, v300 };
+  }
+  function remoteRodCheck(state) {
+    const d = input(state, 'ref.gec_to_remote_ft');
+    const d2 = input(state, 'ref.second_distance_ft');
+    const spacing = input(state, 'ref.neighbor_spacing_ft');
+    const nearby = String(fieldText(state, 'ref.nearby_neighbor_rods') || '') === 'Y';
+    const qualified = d2.ok;
+    const suburban = nearby || (spacing.ok && spacing.v >= 15 && spacing.v <= 40);
+    const dist = d.ok ? d.v : null;
+    const inBand = dist !== null && dist >= 90 && dist <= 105;
+    const lower_bound = !qualified && inBand;
+    let warning = '';
+    if (lower_bound) {
+      warning = 'Unqualified remote rod at ' + fmtFt(dist) +
+        ': a single ~90\u2013100 ft (27\u201330 m) rod in a suburban neighborhood is a lower bound. Neighboring ground rods (~20\u201330 ft side-yard spacing) can raise earth potential ~5\u00d7 vs an isolated lot and cause 13\u201334% under-reading of true remote NEV. Record a second remote-rod distance to qualify the 2-point check.';
+    } else if (!qualified && dist !== null && suburban) {
+      warning = 'Single remote rod is not 2-point qualified. Nearby neighbor ground rods can skew remote NEV; record a second distance or treat the reading as a lower bound.';
+    }
+    return { qualified, lower_bound, warning, suburban, distance_ft: dist, second_distance_ft: d2.ok ? d2.v : null };
+  }
+  function isolatorResults(state) {
+    return ISOLATOR_CHECKS.map(c => {
+      const prefix = 'iso.' + c.id;
+      const sk = skipFor(state, prefix) || skipFor(state, prefix + '.status');
+      const statusRaw = String(fieldText(state, prefix + '.status') || '');
+      const status = sk ? 'skipped' : statusRaw;
+      const reason = sk ? skipText(sk) : String(fieldText(state, prefix + '.reason') || '');
+      const r = input(state, prefix + '.r_ohm');
+      const v = input(state, prefix + '.v');
+      const i = input(state, prefix + '.i_ma');
+      return { id: c.id, label: c.label, status, reason,
+        r_ohm: r.ok ? r.v : null, v: v.ok ? v.v : null, i_ma: i.ok ? i.v : null };
+    });
   }
 
   function k20Words(k) {
@@ -375,6 +486,7 @@
     if (key.startsWith('pt.')) return 'CONTACT_POINTS';
     if (key.startsWith('gnd.')) return 'GROUND_4620';
     if (key.startsWith('clamp.')) return 'CLAMP_6417';
+    if (key.startsWith('iso.')) return 'ISOLATOR';
     if (key.startsWith('notes.')) return 'NOTES';
     return 'OTHER';
   }
@@ -392,15 +504,24 @@
   // Every key the app expects, so blanks and section skips show in the export.
   function expectedKeys(state) {
     const keys = ['site.site_id', 'site.job_no', 'site.visit_date', 'site.engineer', 'site.pool_type', 'site.construction_status',
+      'site.pool_shell', 'site.pool_bonding', 'site.deck_type', 'site.water_type',
       'site.visit_no', 'site.code_edition', 'pre.lead_zero_v', 'pre.noise_floor_v', 'pre.fuse_ok',
       'ref.gec_to_remote_ft', 'ref.ref_from_wall_ft', 'ref.rod_depth_in', 'ref.probe_r_ohm',
+      'ref.second_distance_ft', 'ref.neighbor_spacing_ft', 'ref.lot_spacing_ft', 'ref.nearby_neighbor_rods',
       'gnd.method', 'gnd.spacing_ft', 'gnd.p_dist_ft', 'gnd.r_ohm', 'gnd.noise_v', 'gnd.freq_hz',
-      'clamp.loop_r_ohm', 'clamp.current_a'];
+      'clamp.loop_r_ohm', 'clamp.current_a',
+      'iso.utility.status', 'iso.utility.v', 'iso.utility.i_ma', 'iso.utility.r_ohm', 'iso.utility.reason',
+      'iso.coax.status', 'iso.coax.v', 'iso.coax.i_ma', 'iso.coax.r_ohm', 'iso.coax.reason',
+      'iso.pipe.status', 'iso.pipe.v', 'iso.pipe.i_ma', 'iso.pipe.r_ohm', 'iso.pipe.reason',
+      'tap.T300.r_meas_ohm'];
     for (const e of EQUIPMENT) { keys.push('equip.' + e.id + '.on_hand'); if (e.serial) { keys.push('equip.' + e.id + '.serial', 'equip.' + e.id + '.cal_due'); } }
     for (const t of TAPS) keys.push('tap.' + t.code + '.r_meas_ohm');
     for (const L of locations(state)) {
       keys.push('loc.' + L + '.desc', 'loc.' + L + '.station_ft', 'loc.' + L + '.gec_dist_ft');
-      for (const d of pointsWithData(state, L)) for (const pk of pointKeys(L, d)) keys.push(pk.key);
+      for (const d of pointsWithData(state, L)) {
+        for (const pk of pointKeys(L, d)) keys.push(pk.key);
+        keys.push('pt.' + L + '.' + d + '.shunt300_vsh_v', 'pt.' + L + '.' + d + '.shunt300_i_ma');
+      }
     }
     for (const k in state.fields) if (keys.indexOf(k) < 0 && !/\.added$/.test(k)) keys.push(k);
     return keys;
@@ -559,9 +680,13 @@
     add('site.engineer', 'EXAMPLE Engineer');
     add('site.pool_type', 'Residential in-ground');
     add('site.construction_status', 'Observed');
+    add('site.pool_shell', 'polymer_vinyl');
+    add('site.pool_bonding', 'ring8');
+    add('site.deck_type', 'concrete');
+    add('site.water_type', 'salt');
     add('site.condition', 'wet');
     add('site.code_edition', 'NEC 2023 (EXAMPLE)');
-    add('notes.site', 'EXAMPLE DATA — practice visit only. Not a real site. These pool and stray-voltage readings are invented for training.');
+    add('notes.site', 'EXAMPLE DATA — practice visit only. Not a real site. These pool and stray-voltage readings are invented for training. EXAMPLE pool is a polymer-wall vinyl liner with a #8 AWG Cu ring, concrete deck, and salt water.');
 
     const gear = [
       ['fluke87v', 'Y', 'EXAMPLE-87V-001', '2027-06-30'],
@@ -583,12 +708,16 @@
 
     const tapR = { T20k: 19980, T10k: 10040, T3k: 3012, T1k: 998, T500: 502, T200: 199.4 };
     for (const t of TAPS) add('tap.' + t.code + '.r_meas_ohm', tapR[t.code], 'ohm');
+    add('tap.T300.r_meas_ohm', 301.2, 'ohm');
 
-    add('ref.gec_to_remote_ft', 82, 'ft');
+    add('ref.gec_to_remote_ft', 98, 'ft');
     add('ref.ref_from_wall_ft', 28, 'ft');
     add('ref.rod_depth_in', 18, 'in');
     add('ref.probe_r_ohm', 46.2, 'ohm');
-    add('ref.notes', 'EXAMPLE — remote rod in the lawn beyond the fence, 82 ft (24.99 m) from the GEC.');
+    add('ref.nearby_neighbor_rods', 'Y');
+    add('ref.neighbor_spacing_ft', 25, 'ft');
+    add('ref.lot_spacing_ft', 28, 'ft');
+    add('ref.notes', 'EXAMPLE — single remote rod 98 ft (29.87 m) from the GEC. Neighbor ground rods about 25 ft (7.62 m) apart in the side yard. Second qualifying distance not taken; treat 98 ft as a lower bound.');
 
     const locs = [
       { id: 'L1', desc: 'EXAMPLE — deep end, stainless ladder', station: 8, gec: 16, voc1: 1.240 },
@@ -618,11 +747,29 @@
           add(p + '.' + t.code + '.vsh_v', vsh, 'V', Object.assign({ meter: 'Fluke 87V', range: vRange, entered: vEntered }, extraBase));
           add(p + '.' + t.code + '.i_ma', ima, 'mA', Object.assign({ meter: 'BM869S #1', range: iRange, entered: ima.toFixed(4) + ' mA' }, extraBase));
         }
+        const v20 = round(voc * kTap.T20k, 3);
+        const v300 = round(v20 * (1 - 0.431), 3);
+        const i300 = round(v300 / 301.2 * 1000, 4);
+        const v300Range = Math.abs(v300) < 0.6 ? 'mV' : '6V';
+        const v300Entered = v300Range === 'mV' ? (v300 * 1000).toFixed(1) + ' mV' : v300.toFixed(3) + ' V';
+        add(p + '.shunt300_vsh_v', v300, 'V', Object.assign({ meter: 'Fluke 87V', range: v300Range, entered: v300Entered }, extraBase));
+        add(p + '.shunt300_i_ma', i300, 'mA', Object.assign({ meter: 'BM869S #1', range: Math.abs(i300) < 0.5 ? '500uA' : '5000uA', entered: i300.toFixed(4) + ' mA' }, extraBase));
       }
     }
     add('clamp.loop_r_ohm', 1.6, 'ohm');
     add('clamp.current_a', 0.014, 'A');
     add('clamp.notes', 'EXAMPLE — clamped on the bonding jumper at the equipment pad.');
+    add('iso.utility.status', 'pass');
+    add('iso.utility.v', 0.012, 'V', { meter: 'Fluke 87V', range: 'mV', entered: '12.0 mV' });
+    add('iso.utility.r_ohm', 18.4, 'ohm');
+    add('iso.coax.status', 'fail');
+    add('iso.coax.r_ohm', 0.8, 'ohm');
+    add('iso.coax.v', 0.81, 'V', { meter: 'Fluke 87V', range: '6V', entered: '0.810 V' });
+    add('iso.coax.i_ma', 4.2, 'mA', { meter: 'BM869S #1', range: '50mA', entered: '4.200 mA' });
+    add('iso.coax.reason', 'EXAMPLE — CATV shield still bonded; ~0.8 \u03a9 path.');
+    add('iso.pipe.status', 'pass');
+    add('iso.pipe.r_ohm', 42.0, 'ohm');
+    add('iso.notes', 'EXAMPLE — utility isolator open and clean. Coax shield still bonded. Verify metallic paths before calling the isolator failed.');
     add('site.site_id', 'EXAMPLE-POOL-01');
     return {
       fields,
@@ -644,8 +791,10 @@
   }
 
   return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, TAPS, BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
+    POOL_SHELLS, POOL_BONDING, POOL_DECK, POOL_WATER, ISOLATOR_CHECKS, ISOLATOR_NOTE, HIGH_Z_SAG_NOTE,
     SKIP_REASONS, EDIT_REASONS, isoLocal, fmtET, canonical, sha256Hex, sha256Bytes, hashRecord, verifyChain, buildState,
     skipFor, skipText, input, fieldStatus, rangeFlags, k20Words, targetWords, pointCalcs, calcText, locations, pointsWithData,
-    pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, fmtV, fmtFt, fmtIn, parseKey, round,
+    pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, expectedKeys, fmtV, fmtFt, fmtIn, parseKey, round,
+    isHighZShell, shuntSagPct, poolTargetFlags, poolShellGuidance, remoteRodCheck, isolatorResults,
     exampleVisitSeed, needsExampleFill };
 });
