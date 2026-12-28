@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <title>Georgia Pool Bonding Heat Map App v6.1 — v5 Earth Model, Ring Retrofits incl. Double #8 Ring + Driven Rods, 120 V Faults, Neighbor Faults, Return Paths, Reference-Rod Skew & Lightning - DRAFT Rev 13</title>
 <style>
   :root{--ink:#1b2430;--muted:#5b6675;--line:#d5dbe3;--bg:#eef1f5;--accent:#1f4e79;--ok:#1e7d46;--warn:#b26a00;--bad:#b3261e;}
@@ -2186,6 +2188,92 @@ function v6Panels(){
 })();
 
 
+</script>
+<script>
+(function(){
+  function finite(v){ const n = Number(v); return (v !== null && v !== undefined && v !== "" && isFinite(n)) ? n : null; }
+  function readHandoff(){
+    const q = new URLSearchParams(location.search);
+    if(q.get("from") !== "visit" && !q.get("visit") && !q.get("nev")) return null;
+    let snap = null;
+    try { snap = JSON.parse(localStorage.getItem("fieldDataApp.heatmapHandoff") || "null"); } catch(e) { snap = null; }
+    const out = {};
+    if(q.get("from") === "visit" && snap && snap.params) Object.keys(snap.params).forEach(k => { out[k] = snap.params[k]; });
+    q.forEach((v,k) => { if(v !== "" && v !== "undefined" && v !== "NaN") out[k] = v; });
+    if(!out.visit && finite(out.nev) === null && !out.shell) return null;
+    return out;
+  }
+  function checkRadio(name, value){
+    const el = document.querySelector('input[name="'+name+'"][value="'+value+'"]');
+    if(el) el.checked = true;
+  }
+  function applyHandoff(h){
+    if(h.shell) checkRadio("pool", h.shell);
+    if(h.bond) checkRadio("bond", h.bond);
+    if(h.deck) checkRadio("deck", h.deck);
+    if(h.water) checkRadio("water", h.water);
+    if(h.rail === "1"){ const rail = document.getElementById("rail"); if(rail) rail.checked = true; }
+    if(h.season){ const season = document.getElementById("season"); if(season) season.value = h.season; }
+    const nev = finite(h.nev);
+    if(nev !== null){
+      const bases = {ISO:3.12, H180:5.88, S1:2.17, S2:5.08, S4:0.26, S5:2.75};
+      let best = "ISO", bestD = Infinity;
+      Object.keys(bases).forEach(k => { const d = Math.abs(nev - bases[k]); if(d < bestD){ bestD = d; best = k; } });
+      // Prefer a scenario at or below the measured NEV, then add Extra NEV for the remainder.
+      let pick = best, pickV = bases[best];
+      Object.keys(bases).forEach(k => { if(bases[k] <= nev + 0.001 && (pickV > nev || bases[k] > pickV)){ pick = k; pickV = bases[k]; } });
+      checkRadio("scn", pick);
+      const extra = Math.max(0, Math.min(5, Math.round((nev - pickV) / 0.05) * 0.05));
+      const custKind = document.getElementById("custKind"); if(custKind) custKind.value = "nev";
+      const cust = document.getElementById("cust"); if(cust) cust.value = String(extra);
+    }
+    const r1ft = finite(h.r1_ft);
+    if(r1ft !== null){ const ref = document.getElementById("ref"); if(ref) ref.value = String(Math.max(20, Math.min(100, Math.round(r1ft)))); }
+    if(typeof lastBond !== "undefined" && h.bond) lastBond = h.bond;
+    if(typeof readInputs === "function") readInputs();
+    if(typeof refresh === "function") refresh();
+    function setV4(name, value){
+      const el = document.querySelector('input[name="'+name+'"][value="'+value+'"]');
+      if(!el) return false;
+      el.checked = true;
+      el.dispatchEvent(new Event("change", {bubbles:true}));
+      return true;
+    }
+    if(h.soil) setV4("v4soil", h.soil);
+    if(h.shell === "P" || h.shell === "F") setV4("v4shell", "P");
+    else if(h.shell === "G" || h.shell === "S") setV4("v4shell", "G");
+    if(h.mit) setV4("v4mit", h.mit);
+  }
+  function fmtV(v){ const n = finite(v); return n === null ? "" : n.toFixed(2) + " V"; }
+  function banner(h){
+    const el = document.createElement("div");
+    el.id = "visitBanner";
+    el.setAttribute("role", "status");
+    el.style.cssText = "margin:8px 10px 0;padding:8px 10px;background:#fff;border:1px solid #d5dbe3;border-left:5px solid #1f4e79;border-radius:6px;font-size:12.5px;line-height:1.4";
+    const bits = [];
+    bits.push("<b>Site Visit Data Loaded</b> · " + (h.visit || "visit") + (h.example === "1" ? ' <span style="background:#f2b705;color:#1b2430;font-weight:700;padding:1px 6px;border-radius:3px">EXAMPLE / MODELED DATA</span>' : ""));
+    if(finite(h.v_water_20k) !== null) bits.push("20 kΩ water-to-remote NEV " + fmtV(h.v_water_20k));
+    else if(finite(h.nev) !== null) bits.push("NEV " + fmtV(h.nev));
+    if(finite(h.v_touch_peak) !== null) bits.push("Peak touch " + fmtV(h.v_touch_peak) + (h.v_touch_peak_loc ? " · " + h.v_touch_peak_loc : ""));
+    if(finite(h.sag_pct) !== null) bits.push("300 Ω sag " + Number(h.sag_pct).toFixed(1) + "%");
+    if(finite(h.r1_v) !== null || finite(h.r2_v) !== null) bits.push("R1 " + (fmtV(h.r1_v) || "—") + " · R2 " + (fmtV(h.r2_v) || "—") + (finite(h.r_diff_pct) !== null ? " · Δ " + Number(h.r_diff_pct).toFixed(2) + "%" : "") + (h.r_tied === "1" ? " · tied" : ""));
+    if(finite(h.soil_ohm_ft) !== null) bits.push("Wenner soil " + Number(h.soil_ohm_ft).toFixed(0) + " Ω·ft (" + Number(h.soil_ohm_m).toFixed(0) + " Ω·m)" + (h.soil_class ? " · " + h.soil_class : ""));
+    if(finite(h.clamp_min_ohm) !== null) bits.push("6417 clamp " + Number(h.clamp_min_ohm).toFixed(2) + "–" + Number(h.clamp_max_ohm).toFixed(2) + " Ω" + (finite(h.cont_max_ohm) !== null ? " · continuity max " + Number(h.cont_max_ohm).toFixed(2) + " Ω" : ""));
+    el.innerHTML = bits.join("<br>") + '<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><a href="../index.html">← Back to Field Data App</a><button type="button" id="visitBannerClose" style="margin-left:auto">Dismiss</button></div>';
+    const header = document.querySelector("header");
+    header.parentNode.insertBefore(el, header.nextSibling);
+    document.getElementById("visitBannerClose").onclick = () => el.remove();
+  }
+  const hand = readHandoff();
+  if(!hand) return;
+  const go = () => {
+    if(typeof readInputs !== "function"){ setTimeout(go, 80); return; }
+    try { applyHandoff(hand); } catch (e) { console.error(e); }
+    banner(hand);
+  };
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+  else go();
+})();
 </script>
 </body>
 </html>

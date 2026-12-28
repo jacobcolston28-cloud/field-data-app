@@ -7,10 +7,11 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.4-draft';
+  const APP_VERSION = '0.1.5-draft';
   const SCHEMA_VERSION = 1;
-  const CALC_VERSION = 'calc-0.1.4-draft';
+  const CALC_VERSION = 'calc-0.1.5-draft';
   const FIELD_GUIDE_PDF = 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf';
+  const HEATMAP_HTML = 'docs/pool-heatmap.html';
 
   // Shunt box taps, highest first (the order they are read at a point).
   const TAPS = [
@@ -949,6 +950,139 @@
     add('site.site_id', 'EXAMPLE-POOL-01');
     return { fields, skips: [] };
   }
+  function finiteNum(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+  function putParam(params, key, value) {
+    if (value === null || value === undefined || value === '') return;
+    if (typeof value === 'number' && !isFinite(value)) return;
+    params[key] = typeof value === 'number' ? String(round(value, 4)) : String(value);
+  }
+  function heatmapShell(code) {
+    return { polymer_vinyl: 'P', fiberglass: 'F', gunite: 'G', steel_vinyl: 'S' }[code] || '';
+  }
+  function soilClassFor(rhoFt) {
+    const bands = [
+      { id: 'S2', rho: 1200, soil: 'LowMoist', season: 'low' },
+      { id: 'S3', rho: 4134, soil: 'LowMoist', season: 'wet' },
+      { id: 'S1', rho: 5906, soil: 'DryBase', season: 'typ' },
+      { id: 'S4', rho: 10630, soil: 'DryBase', season: 'dry' },
+    ];
+    let best = bands[2];
+    for (const b of bands) if (Math.abs(rhoFt - b.rho) < Math.abs(rhoFt - best.rho)) best = b;
+    return best;
+  }
+  function median(nums) {
+    const a = nums.filter(n => isFinite(n)).slice().sort((x, y) => x - y);
+    if (!a.length) return null;
+    const m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  }
+  function buildHeatmapHandoff(state, meta) {
+    meta = meta || {};
+    state = state || buildState([]);
+    const params = { from: 'visit' };
+    const site = String(fieldText(state, 'site.site_id') || meta.label || meta.visit_id || '');
+    if (site) params.visit = site;
+    if (meta.example) params.example = '1';
+    const shellCode = String(fieldText(state, 'site.pool_shell') || '');
+    const shell = heatmapShell(shellCode);
+    if (shell) params.shell = shell;
+    const deck = String(fieldText(state, 'site.deck_type') || '');
+    if (deck === 'concrete' || deck === 'pavers') params.deck = deck === 'pavers' ? 'paver' : 'concrete';
+    const water = String(fieldText(state, 'site.water_type') || '');
+    if (water === 'fresh' || water === 'salt') params.water = water;
+
+    let water20 = null, water300 = null, peak = null, peakLoc = '';
+    for (const L of locations(state)) {
+      const kind = String(fieldText(state, 'loc.' + L + '.kind') || '');
+      const desc = String(fieldText(state, 'loc.' + L + '.desc') || L);
+      for (const d of pointsWithData(state, L)) {
+        const v20 = input(state, 'pt.' + L + '.' + d + '.T20k.vsh_v');
+        const v300 = input(state, 'pt.' + L + '.' + d + '.shunt300_vsh_v');
+        if (kind === 'water' || /pool water/i.test(desc)) {
+          if (v20.ok && water20 === null) water20 = v20.v;
+          if (v300.ok && water300 === null) water300 = v300.v;
+        } else if (v20.ok && (peak === null || Math.abs(v20.v) > Math.abs(peak))) {
+          peak = v20.v;
+          peakLoc = desc.replace(/^EXAMPLE\s+[—-]\s+/, '');
+        }
+      }
+    }
+    const r1 = finiteNum(fieldText(state, 'ref.v_r1_v'));
+    const r2 = finiteNum(fieldText(state, 'ref.v_r2_v'));
+    let nev = water20;
+    if (nev === null && r1 !== null && r2 !== null) nev = (r1 + r2) / 2;
+    else if (nev === null && r1 !== null) nev = r1;
+    else if (nev === null && r2 !== null) nev = r2;
+    putParam(params, 'nev', nev);
+    putParam(params, 'v_water_20k', water20);
+    putParam(params, 'v_water_300', water300);
+    if (water20 !== null && water300 !== null && water20 !== 0) putParam(params, 'sag_pct', Math.abs((water300 - water20) / water20 * 100));
+    putParam(params, 'v_touch_peak', peak);
+    if (peakLoc) params.v_touch_peak_loc = peakLoc;
+    putParam(params, 'r1_v', r1);
+    putParam(params, 'r2_v', r2);
+    if (r1 !== null && r2 !== null) {
+      const diff = probeDiffPct(r1, r2);
+      if (diff.ok) putParam(params, 'r_diff_pct', diff.v);
+    }
+    if (String(fieldText(state, 'ref.tied_together') || '') === 'Y') params.r_tied = '1';
+    const r1ft = finiteNum(fieldText(state, 'ref.r1_ft') || fieldText(state, 'ref.gec_to_remote_ft'));
+    putParam(params, 'r1_ft', r1ft);
+
+    const rhos = [];
+    for (const row of wennerRows(state)) if (row.rho.ok) rhos.push(row.rho.rho_ft);
+    const med = median(rhos);
+    if (med !== null) {
+      putParam(params, 'soil_ohm_ft', med);
+      putParam(params, 'soil_ohm_m', med * 0.3048);
+      const sc = soilClassFor(med);
+      params.soil_class = sc.id;
+      params.soil = sc.soil;
+      params.season = sc.season;
+    }
+
+    const bondSite = String(fieldText(state, 'site.pool_bonding') || '');
+    let unbonded = false;
+    for (const L of locations(state)) {
+      if (String(fieldText(state, 'loc.' + L + '.kind') || '') !== 'handrail') continue;
+      for (const d of pointsWithData(state, L)) {
+        const v = input(state, 'pt.' + L + '.' + d + '.T20k.vsh_v');
+        if (v.ok && Math.abs(v.v) > 0.5) unbonded = true;
+      }
+    }
+    if (unbonded) { params.bonding = 'unbonded_rail'; params.bond = 'ring'; params.mit = 'M7_UnbondedRail'; params.rail = '1'; }
+    else if (bondSite === 'grid3ft') { params.bonding = 'intact_grid'; params.bond = 'grid3'; params.mit = 'M1_SawCut12in'; }
+    else if (bondSite === 'ring8' || bondSite) { params.bonding = bondSite === 'ring8' ? 'ring_baseline' : bondSite; params.bond = 'ring'; params.mit = 'M0_RingBaseline'; }
+
+    const clamps = [];
+    for (const c of CLAMP_CHECKS) {
+      const r = input(state, 'clamp.' + c.id + '.r_ohm');
+      if (r.ok) clamps.push(r.v);
+    }
+    if (clamps.length) {
+      putParam(params, 'clamp_min_ohm', Math.min.apply(null, clamps));
+      putParam(params, 'clamp_max_ohm', Math.max.apply(null, clamps));
+    }
+    const cont = [];
+    for (const id of ['c2', 'c3']) {
+      const r = input(state, 'clamp.' + id + '.r_ohm');
+      if (r.ok) cont.push(r.v);
+    }
+    if (cont.length) putParam(params, 'cont_max_ohm', Math.max.apply(null, cont));
+
+    const qs = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
+    const snapshot = { saved_at: isoLocal(), params: Object.assign({}, params) };
+    return { params, snapshot, url: HEATMAP_HTML + '?' + qs };
+  }
+  function buildHeatmapUrl(visit) {
+    const state = visit && visit.state ? visit.state : visit;
+    const meta = visit && visit.meta ? visit.meta : {};
+    return buildHeatmapHandoff(state, meta).url;
+  }
   function visitCompleteness(state) {
     const notes = [];
     const need = (key, label) => {
@@ -985,7 +1119,7 @@
     return true;
   }
 
-  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, FIELD_GUIDE_PDF, CLAMP_CHECKS, TAPS, TAP_2K, DEFAULT_SHUNT_MODEL, SHUNT_MODELS, ROTARY_POSITIONS, ROTARY_HOOKUP_NOTE,
+  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, FIELD_GUIDE_PDF, HEATMAP_HTML, CLAMP_CHECKS, TAPS, TAP_2K, DEFAULT_SHUNT_MODEL, SHUNT_MODELS, ROTARY_POSITIONS, ROTARY_HOOKUP_NOTE,
     WENNER_SPACINGS_FT, WENNER_STAKE_NOTE, CENTERLINE_STATIONS_FT, MIDSPAN_NOTE,
     BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
     POOL_SHELLS, POOL_BONDING, POOL_DECK, POOL_WATER, ISOLATOR_CHECKS, ISOLATOR_NOTE, HIGH_Z_SAG_NOTE,
@@ -994,5 +1128,5 @@
     pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, exportDisplayMap, expectedKeys, fmtV, fmtFt, fmtIn, fmtRho, parseKey, round,
     shuntModel, tapsFor, rotaryPosFor, probeDiffPct, wennerRho, wennerStakeMaxIn, wennerRows,
     isHighZShell, shuntSagPct, poolTargetFlags, poolShellGuidance, remoteRodCheck, isolatorResults,
-    exampleVisitSeed, needsExampleFill, visitCompleteness };
+    exampleVisitSeed, needsExampleFill, visitCompleteness, buildHeatmapHandoff, buildHeatmapUrl };
 });

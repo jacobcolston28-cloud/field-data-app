@@ -49,6 +49,15 @@
     const fn = SCREENS[r.screen] || SCREENS.home;
     $('#hdr-visit').textContent = V ? V.meta.visit_id : 'Visits';
     $('#hdr-site').textContent = V ? (siteVal('site_id') || '') : '';
+    const mapLink = $('#heatmap');
+    if (mapLink) {
+      mapLink.setAttribute('aria-label', 'Open in Pool Heat Map');
+      if (V) {
+        const hand = C.buildHeatmapHandoff(S(), Object.assign({}, V.meta, { label: siteVal('site_id') || V.meta.label }));
+        try { localStorage.setItem('fieldDataApp.heatmapHandoff', JSON.stringify(hand.snapshot)); } catch (e) { /* quota */ }
+        mapLink.href = hand.url;
+      } else mapLink.href = C.HEATMAP_HTML;
+    }
     $('#steps').innerHTML = V ? STEPS.map(s => '<button class="step' + (activeStep(r.screen) === s.id ? ' on' : '') + '" data-go="v/' + V.meta.visit_id + '/' + s.id + '">' + esc(s.label) + '</button>').join('') : '';
     $('#steps').hidden = !V || r.screen === 'pt';
     afterRender = null;
@@ -173,12 +182,24 @@
     setTimeout(fillHome, 0);
     return '<h1>Field visits</h1><p class="why">Pool and stray-voltage field readings. Everything is saved on this phone as you type, and works with no signal.</p>' +
       '<button class="btn primary big" data-act="new">+ New visit</button><button class="btn" data-act="newex">+ Practice visit (EXAMPLE data)</button>' +
-      fieldGuideButtons() + '<div id="vlist" class="list"></div><div id="storage" class="small"></div>';
+      fieldGuideButtons() + heatmapButton(false) + '<div id="vlist" class="list"></div><div id="storage" class="small"></div>';
   };
   function fieldGuideButtons() {
     const href = C.FIELD_GUIDE_PDF;
     return '<div class="guidebtns"><a class="btn" href="' + href + '" target="_blank" rel="noopener">Field Guide (PDF)</a>' +
       '<a class="btn ghost" href="' + href + '" download="Pool_Shock_Site_Field_Testing_Guide.pdf">Download Field Guide</a></div>';
+  }
+  function heatmapButton(withVisit) {
+    return '<button class="btn" data-act="heatmap" data-visit="' + (withVisit ? '1' : '0') + '">Open in Pool Heat Map</button>';
+  }
+  function openHeatmap(withVisit) {
+    let url = C.HEATMAP_HTML;
+    if (withVisit && V) {
+      const hand = C.buildHeatmapHandoff(S(), Object.assign({}, V.meta, { label: siteVal('site_id') || V.meta.label }));
+      try { localStorage.setItem('fieldDataApp.heatmapHandoff', JSON.stringify(hand.snapshot)); } catch (e) { /* quota */ }
+      url = hand.url;
+    }
+    window.open(url, '_blank', 'noopener');
   }
   async function fillHome() {
     await fillEmptyPracticeVisits();
@@ -534,6 +555,7 @@
     h += '<h2>Remote-earth dual-probe</h2>' + (q.warning ? '<div class="ritem"><b>' + (q.lower_bound ? 'Lower bound' : 'Unqualified') + '</b><span>' + esc(q.warning) + '</span></div>' : '<p class="small">' + (q.qualified ? 'R1 and R2 agree within 2%' + (q.tied ? ' and are tied together.' : '; tie-together not yet recorded.') : 'No remote-rod warning.') + '</p>');
     h += '<h2>Isolator and bypass</h2>' + iso.map(r => '<div class="ritem"><b>' + esc(r.label) + '</b><span>' + esc((r.status || 'blank') + (r.reason ? ' · ' + r.reason : '') + (r.r_ohm !== null ? ' · ' + r.r_ohm + ' \u03a9' : '') + (r.v !== null ? ' · ' + C.fmtV(r.v) : '')) + '</span></div>').join('');
     h += '<h2>Photos</h2><p class="small">' + st.photos.length + ' photos' + (orphan.length ? ', ' + orphan.length + ' not tied to a location' : '') + '.</p>';
+    h += heatmapButton(true);
     return h + navBar(vp('iso'), vp('export'));
   };
   function poolGuidanceBanner() {
@@ -556,7 +578,7 @@
       '<p>Package ' + (n + 1) + ' for this visit: the log, CSV files laid out for the workbook, JSON, notes, and every photo (full-size original and working copy).</p>' +
       '<button class="btn primary big" data-act="share">Share zip (Drive)</button><button class="btn big" data-act="download">Download zip</button>' +
       '<div id="expout" class="small"></div>' + (n ? '<p class="small">Last export: ' + esc(C.fmtET(S().exports[n - 1].ts)) + ' (' + esc(S().exports[n - 1].value) + ')</p>' : '') +
-      navBar(vp('review'), '');
+      heatmapButton(true) + navBar(vp('review'), '');
   };
 
   // ---------- keypad ----------
@@ -974,6 +996,7 @@
     if (ds.pview) { takePhoto(ds.pview); return; }
     if (ds.photo !== undefined) { askPhoto(ds.photo, ds.dist, ds.reading); return; }
     const act = ds.act;
+    if (act === 'heatmap') { openHeatmap(ds.visit === '1'); return; }
     if (act === 'new') return newVisit(false);
     if (act === 'newex') return newVisit(true);
     if (act === 'delvisitok') return confirmDeleteVisit(ds.id);

@@ -8,7 +8,7 @@ The app runs in the phone's browser and keeps all visit data on the phone. After
 
 The visit workflow records pool shell, bonding, deck, and water; 20 kΩ and 300 Ω shunt sag; dual-probe remote earth (about 25 ft / 7.62 m apart, within 2%, then tied together); NEV-50 Lite rotary-switch or banana-plug shunt box; two-line Wenner resistivity; mid-span deck touch points; and utility isolator plus CATV/coax/metallic-pipe bypass checks. Distances and depths show US customary units first, with metric in parentheses.
 
-A practice visit fills every tab with anonymized EXAMPLE / MODELED DATA. The Home screen and top bar open the offline Field Guide (PDF).
+A practice visit fills every tab with anonymized EXAMPLE / MODELED DATA. The Home screen and top bar open the offline Field Guide (PDF). Open in Pool Heat Map carries the active visit into `docs/pool-heatmap.html`.
 
 ## Installing on an Android phone (Chrome)
 
