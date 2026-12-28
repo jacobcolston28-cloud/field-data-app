@@ -64,37 +64,100 @@ test('reference, taps, pre-checks, and 6417 clamp readings are present', () => {
   assert.ok(Number(m['ref.ref_from_wall_ft'].value) > 0);
   assert.ok(Number(m['ref.rod_depth_in'].value) > 0);
   assert.strictEqual(m['ref.rod_depth_in'].unit, 'in');
-  for (const t of C.TAPS) assert.ok(Number(m['tap.' + t.code + '.r_meas_ohm'].value) > 0, t.code);
+  for (const t of C.tapsFor({ fields: { 'equip.shunt_box.model': { value: 'rotary' } } })) {
+    assert.ok(Number(m['tap.' + t.code + '.r_meas_ohm'].value) > 0, t.code);
+  }
   assert.ok(m['pre.lead_zero_v'] && m['pre.noise_floor_v']);
   assert.strictEqual(m['pre.fuse_ok'].value, 'Y');
-  assert.ok(Number(m['clamp.loop_r_ohm'].value) > 0);
+  assert.ok(Number(m['clamp.c1.r_ohm'].value) > 0);
   assert.match(String(m['clamp.notes'].value), /EXAMPLE/i);
 });
 
-test('three locations each have a 1-5 ft deck grid of shunt readings', () => {
+test('practice visit walks every modeled location with complete shunt readings', () => {
   const s = seed();
   const records = s.fields.map((f, i) => Object.assign({ kind: 'set', seq: i + 1, record_id: 'r' + i, ts: '2026-12-22T12:00:00.000-05:00' }, f));
   const state = C.buildState(records);
   const locs = C.locations(state);
-  assert.deepStrictEqual(locs, ['L1', 'L2', 'L3']);
+  assert.ok(locs.length >= 8, 'expected a full walkthrough set of locations');
   for (const L of locs) {
     assert.match(String(state.fields['loc.' + L + '.desc'].value), /EXAMPLE/i);
-    assert.ok(C.input(state, 'loc.' + L + '.station_ft').ok);
-    assert.ok(C.input(state, 'loc.' + L + '.gec_dist_ft').ok);
-    assert.deepStrictEqual(C.pointsWithData(state, L), ['1', '2', '3', '4', '5']);
-    for (const d of ['1', '2', '3', '4', '5']) {
+    const ds = C.pointsWithData(state, L);
+    assert.ok(ds.length >= 1, L + ' has a point');
+    for (const d of ds) {
       const c = C.pointCalcs(state, L, d);
       assert.ok(c.voc.ok, L + ' ' + d + ' Voc');
       assert.ok(c.k20.ok, L + ' ' + d + ' K20');
-      assert.ok(c.k20.v >= 0.90 && c.k20.v <= 1.02, L + ' ' + d + ' K20 in range: ' + c.k20.v);
       for (const row of c.taps) {
         assert.ok(row.vsh.ok, L + ' ' + d + ' ' + row.tap.code + ' Vsh');
         assert.ok(row.ima.ok, L + ' ' + d + ' ' + row.tap.code + ' I');
         assert.ok(row.check_pct.ok && Math.abs(row.check_pct.v) <= 5, L + ' ' + d + ' I×R check');
-        assert.strictEqual(row.checks.length, 0, L + ' ' + d + ' ' + row.tap.code + ' checks: ' + row.checks.join('; '));
       }
+      assert.ok(C.input(state, 'pt.' + L + '.' + d + '.shunt300_vsh_v').ok, L + ' ' + d + ' 300 ohm');
     }
   }
+});
+
+test('practice visit uses the Georgia Piedmont modeled walkthrough values', () => {
+  const m = fieldMap(seed());
+  assert.match(String(m['notes.site'].value), /EXAMPLE \/ MODELED DATA/);
+  assert.strictEqual(m['site.condition'].value, 'dry');
+  assert.strictEqual(Number(m['site.air_temp_f'].value), 78);
+  assert.strictEqual(m['site.weather_go'].value, 'Y');
+  assert.strictEqual(Number(m['site.pool_length_ft'].value), 37);
+  assert.strictEqual(Number(m['site.pool_width_ft'].value), 22);
+  assert.strictEqual(m['site.pool_shell'].value, 'polymer_vinyl');
+  assert.strictEqual(m['equip.shunt_box.model'].value, 'rotary');
+  assert.strictEqual(Number(m['tap.T200.r_meas_ohm'].value), 200.4);
+  assert.strictEqual(Number(m['tap.T500.r_meas_ohm'].value), 499.8);
+  assert.strictEqual(Number(m['tap.T1k.r_meas_ohm'].value), 1001);
+  assert.strictEqual(Number(m['tap.T2k.r_meas_ohm'].value), 2002);
+  assert.strictEqual(Number(m['tap.T3k.r_meas_ohm'].value), 3004);
+  assert.strictEqual(Number(m['tap.T10k.r_meas_ohm'].value), 9990);
+  assert.strictEqual(Number(m['tap.T20k.r_meas_ohm'].value), 20010);
+  assert.strictEqual(Number(m['tap.T300.r_meas_ohm'].value), 300.2);
+  assert.strictEqual(Number(m['ref.r1_ft'].value), 100);
+  assert.strictEqual(Number(m['ref.r2_ft'].value), 125);
+  assert.strictEqual(Number(m['ref.v_r1_v'].value), 2.68);
+  assert.strictEqual(Number(m['ref.v_r2_v'].value), 2.65);
+  assert.strictEqual(m['ref.tied_together'].value, 'Y');
+  const st = C.buildState(seed().fields.map((f, i) => Object.assign({ kind: 'set', seq: i + 1, record_id: 'r' + i, ts: 't' }, f)));
+  const q = C.remoteRodCheck(st);
+  assert.ok(q.qualified && q.tied);
+  assert.ok(Math.abs(q.diff_pct.v - 1.12) < 0.02, 'diff ' + q.diff_pct.v);
+  assert.strictEqual(Number(m['pt.L1.1.T20k.vsh_v'].value), 2.70);
+  assert.strictEqual(Number(m['pt.L1.1.T20k.i_ma'].value), 0.135);
+  assert.strictEqual(Number(m['pt.L2.1.T20k.vsh_v'].value), 0.58);
+  assert.strictEqual(Number(m['pt.L3.3.T20k.vsh_v'].value), 1.97);
+  assert.strictEqual(Number(m['pt.L3.3.shunt300_vsh_v'].value), 1.13);
+  const sag = C.shuntSagPct(1.97, 1.13);
+  assert.ok(Math.abs(sag.v + 42.6) < 0.15, 'sag ' + sag.v);
+  assert.strictEqual(Number(m['pt.L4.5.T20k.vsh_v'].value), 2.28);
+  assert.strictEqual(Number(m['pt.L5.8.T20k.vsh_v'].value), 2.47);
+  assert.strictEqual(Number(m['pt.L6.5.5.T20k.vsh_v'].value), 2.15);
+  assert.strictEqual(Number(m['pt.L7.1.T20k.vsh_v'].value), 2.35);
+  assert.ok(Number(m['pt.L8.1.T20k.vsh_v'].value) < 0.05);
+  assert.strictEqual(Number(m['gnd.wenner.A.2.r_ohm'].value), 470);
+  assert.strictEqual(Number(m['gnd.wenner.A.5.r_ohm'].value), 178);
+  assert.strictEqual(Number(m['gnd.wenner.A.10.r_ohm'].value), 76);
+  assert.strictEqual(Number(m['gnd.wenner.A.20.r_ohm'].value), 42);
+  assert.strictEqual(Number(m['gnd.wenner.A.40.r_ohm'].value), 36);
+  assert.strictEqual(Number(m['gnd.wenner.B.2.r_ohm'].value), 455);
+  assert.strictEqual(Number(m['gnd.wenner.B.40.r_ohm'].value), 38);
+  const rhoA2 = C.wennerRho(2, 470);
+  assert.ok(Math.abs(rhoA2.rho_ft - 5906) < 20, 'top clay rho ' + rhoA2.rho_ft);
+  assert.strictEqual(Number(m['clamp.c1.r_ohm'].value), 14.2);
+  assert.strictEqual(Number(m['clamp.c1.i_a'].value), 0.38);
+  assert.strictEqual(Number(m['clamp.c2.r_ohm'].value), 0.62);
+  assert.strictEqual(Number(m['clamp.c3.r_ohm'].value), 0.42);
+  assert.strictEqual(Number(m['clamp.c4.r_ohm'].value), 1.15);
+  assert.strictEqual(Number(m['clamp.c5.r_ohm'].value), 0.85);
+  assert.strictEqual(Number(m['clamp.c5.i_a'].value), 0.14);
+  assert.ok(m['iso.utility.status'] && m['iso.coax.status'] && m['iso.pipe.status']);
+  const blob = JSON.stringify(seed());
+  assert.ok(!/\d+\s+\w+\s+(st|street|rd|road|ave)/i.test(blob));
+  assert.match(blob, /EXAMPLE/);
+  const done = C.visitCompleteness(st);
+  assert.strictEqual(done.ready, true, done.notes.join('; '));
 });
 
 test('needsExampleFill is true only for empty practice visits', () => {
