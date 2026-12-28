@@ -20,12 +20,12 @@
   const WHY = {
     site: 'Use a site code, not an address. Record the pool shell, bonding, deck, and water so 20 k\u03a9 and 300 \u03a9 readings can be judged against the right source impedance.',
     gear: 'Check off what is on the truck. Sections that need missing gear are skipped with the reason, and you can still measure anyway. Lead zero and the noise floor tell you what a small reading means.',
-    taps: 'Measure each shunt tap once with leads on. Every calculation uses these measured values, not the nominal ones.',
-    ref: 'The remote-earth reference sets the zero for every reading. Record the first distance, then a second qualifying distance or nearby neighbor rods and lot spacing so a suburban 90\u2013100 ft (27\u201330 m) rod is not treated as true remote earth.',
-    locs: 'Number the locations in walk order. Station and distance from the GEC let each point be placed on the site drawing and heat map.',
+    taps: 'Measure each shunt tap once with leads on. Rotary-switch Pos 7 is the 20 k\u03a9 pool 0.5 V target; Pos 8 is EXT R for the 300 \u03a9 body shunt. Every calculation uses these measured values, not the nominal ones.',
+    ref: 'Drive R1 and R2 about 25 ft (7.62 m) apart in open yard, record V_R1 and V_R2, and tie them together only after they agree within 2%. An unqualified rod is a lower bound.',
+    locs: 'Number the locations in walk order. Use centerline stations at 1, 2, 3, 5, 8 ft (0.30\u20132.44 m) and mid-span deck touch points between bonding ties / corners.',
     loc: 'Pick the deck distance for this point, then read Voc and each tap. Photos are tied to this location.',
     pt: 'Read Voc first with the Fluke alone, then each tap from 20 k\u03a9 down. Flags are warnings only; the reading is always kept.',
-    gnd: 'Only if the 4620 is on site. A fall-of-potential reading gives the electrode resistance used to judge the reference and the bond path.',
+    gnd: 'Only if the 4620 is on site. Wenner uses two orthogonal lines at a = 2, 5, 10, 20, 40 ft (0.61\u201312.19 m). Apparent resistivity is \u03c1 = 2\u03c0\u00b7a\u00b7R in \u03a9\u00b7ft (\u03a9\u00b7m).',
     clamp: 'A clamp loop reading checks the ground path without disconnecting it.',
     iso: 'Check the utility neutral isolator and every CATV, coax, telecom, or metallic-pipe bypass. A clean isolator can still leave neighborhood NEV on the bond if a shield or pipe is connected.',
     review: 'One list of everything still open before leaving the site: skipped items, flags, blanks and edits.',
@@ -149,6 +149,10 @@
     }).join('') + '</div>';
   }
   function why(id) { return '<p class="why"><b>Why this step:</b> ' + esc(WHY[id]) + '</p>'; }
+  function rotaryMapHtml() {
+    return '<div class="rotmap">' + C.ROTARY_POSITIONS.map(p =>
+      '<div class="rotrow' + (p.pool_target ? ' targettap' : '') + '"><b>Pos ' + p.pos + '</b><span>' + esc(p.label) + (p.pool_target ? ' \u00b7 Pool 0.5 V target' : '') + '</span></div>').join('') + '</div>';
+  }
   function sectionBanner(prefix) {
     const sk = skipOf(prefix);
     const sec = C.SECTIONS.find(s => s.prefix === prefix);
@@ -216,6 +220,12 @@
         '<button class="chip' + (cur === 'Y' ? ' on' : '') + '" data-gear="' + e.id + '" data-v="Y">On hand</button>' +
         '<button class="chip' + (cur === 'N' ? ' on no' : '') + '" data-gear="' + e.id + '" data-v="N">Not on hand</button></div>';
       if (e.serial && cur === 'Y') h += '<div class="two">' + textField('equip.' + e.id + '.serial', 'Serial') + textField('equip.' + e.id + '.cal_due', 'Cal due', { type: 'date' }) + '</div>' + calDueNote(e.id);
+      if (e.id === 'shunt_box' && cur === 'Y') {
+        const model = C.shuntModel(S());
+        h += '<div class="tlabel">Shunt-box model</div><div class="chips">' + C.SHUNT_MODELS.map(m =>
+          '<button class="chip' + (model === m.code ? ' on' : '') + '" data-chip="equip.shunt_box.model" data-v="' + m.code + '">' + esc(m.label) + '</button>').join('') + '</div>';
+        if (model === 'rotary') h += '<div class="fnote">' + esc(C.ROTARY_HOOKUP_NOTE) + '</div>' + rotaryMapHtml();
+      }
       h += '</div>';
     }
     h += '<h2>Section status</h2><div class="list">' + C.SECTIONS.map(s => {
@@ -239,13 +249,16 @@
   SCREENS.taps = function () {
     let h = '<h1>Shunt tap resistances</h1>' + why('taps') + sectionBanner('tap');
     const locked = !!skipOf('tap');
-    for (const t of C.TAPS) {
+    const rotary = C.shuntModel(S()) === 'rotary';
+    if (rotary) h += '<div class="banner"><div>' + esc(C.ROTARY_HOOKUP_NOTE) + '</div></div>' + rotaryMapHtml();
+    for (const t of C.tapsFor(S())) {
       const k = 'tap.' + t.code + '.r_meas_ohm', i = C.input(S(), k);
-      let note = 'Nominal ' + t.nominal + ' \u03a9';
+      const pos = rotary && t.pos !== undefined ? 'Pos ' + t.pos + ' \u00b7 ' : '';
+      let note = pos + 'Nominal ' + t.nominal + ' \u03a9' + (t.pool_target ? ' \u2013 Pool 0.5 V target tap' : '');
       if (i.ok && Math.abs(i.v - t.nominal) / t.nominal > 0.05) note += ' \u2013 <span class="warn">' + ((i.v - t.nominal) / t.nominal * 100).toFixed(1) + '% from nominal: check the tap and leads.</span>';
-      h += numField(k, t.label + ' tap, measured', 'ohm', { note, locked });
+      h += numField(k, (t.pool_target ? 'Pos 7 \u00b7 ' : pos) + t.label + ' tap, measured', 'ohm', { note, locked });
     }
-    h += numField('tap.T300.r_meas_ohm', '300 \u03a9 diagnostic shunt, measured', 'ohm', { locked, note: 'Used with the 20 k\u03a9 tap to compute voltage sag on high-impedance shells. Nominal 300 \u03a9.' });
+    h += numField('tap.T300.r_meas_ohm', (rotary ? 'Pos 8 \u00b7 EXT R \u00b7 ' : '') + '300 \u03a9 diagnostic shunt, measured', 'ohm', { locked, note: 'Used with the 20 k\u03a9 tap to compute voltage sag on high-impedance shells. Nominal 300 \u03a9. Rotary Pos 8 is EXT R (J14/J15).' });
     return h + navBar(vp('gear'), vp('ref'));
   };
 
@@ -258,13 +271,17 @@
       numField('ref.ref_from_wall_ft', 'Reference electrode from pool wall', 'ft', { locked, note: rw.ok && rw.v < 10 ? 'Under 10 ft (3.05 m) from the pool wall (information only).' : '' }) +
       numField('ref.rod_depth_in', 'Rod depth', 'in', { locked }) +
       numField('ref.probe_r_ohm', 'Probe resistance to earth', 'ohm', { locked }) +
-      '<h2>2-point remote-rod qualification</h2>' +
-      '<p class="small">Record a second remote-rod distance to qualify the 2-point check. Also note nearby neighbor ground rods and lot spacing. A single unqualified ~90\u2013100 ft (27\u201330 m) rod is a lower bound.</p>' +
-      numField('ref.second_distance_ft', 'Second remote-rod distance from GEC', 'ft', { locked, note: q.qualified ? '2-point check qualified.' : 'Leave blank if only one rod was driven.' }) +
+      '<h2>Remote-earth dual-probe (~25 ft / \u22642% tie-together)</h2>' +
+      '<p class="small">Drive R1 and R2 approximately 25 ft (7.62 m) apart in open yard clear of the pool and neighbor ground-rod earth domes. Record each probe voltage independently. Pass is within 2% (\u2264 2.0%).</p>' +
+      numField('ref.r1_r2_spacing_ft', 'R1 to R2 spacing', 'ft', { locked, note: 'Target about 25 ft (7.62 m).' }) +
+      numField('ref.v_r1_v', 'V_R1 remote voltage', 'volts', { locked }) +
+      numField('ref.v_r2_v', 'V_R2 remote voltage', 'volts', { locked }) +
+      '<div class="calc">' + (q.diff_pct.ok ? 'Probe difference ' + q.diff_pct.v.toFixed(2) + '% ' + (q.qualified ? '(within 2.0% \u2014 pass)' : '(over 2.0% \u2014 relocate)') : 'Probe difference: ' + q.diff_pct.why) + '</div>' +
+      (q.tie_enabled ? chips('ref.tied_together', 'R1 & R2 tied together', [{ v: 'Y', l: 'Tied together in parallel' }, { v: 'N', l: 'Not yet tied' }], { locked }) : '<p class="small">Tie-together stays locked until V_R1 and V_R2 agree within 2%.</p>') +
       chips('ref.nearby_neighbor_rods', 'Nearby neighbor ground rods', [{ v: 'Y', l: 'Yes, neighboring rods' }, { v: 'N', l: 'No / isolated lot' }], { locked }) +
       numField('ref.neighbor_spacing_ft', 'Neighbor ground-rod / side-yard spacing', 'ft', { locked }) +
       numField('ref.lot_spacing_ft', 'Lot spacing', 'ft', { locked }) +
-      (q.warning ? '<div class="banner warnban"><div><b>' + (q.lower_bound ? 'Lower bound. ' : '') + '</b>' + esc(q.warning) + '</div></div>' : '') +
+      (q.warning ? '<div class="banner warnban"><div><b>' + (q.lower_bound ? 'Lower bound. ' : '') + '</b>' + esc(q.warning) + '</div></div>' : (q.qualified ? '<div class="banner"><div><b>Dual-probe pass.</b> V_R1 and V_R2 agree within 2%.' + (q.tied ? ' R1 and R2 are recorded as tied together.' : ' Enable the tied-together toggle after jumpering the probes.') + '</div></div>' : '')) +
       textField('ref.notes', 'Reference notes', { locked }) +
       navBar(vp('taps'), vp('locs'));
   };
@@ -273,7 +290,8 @@
     const locs = C.locations(S());
     const lastExp = S().exports.length ? S().exports[S().exports.length - 1].seq : 0;
     const newSince = locs.filter(L => V.records.some(r => r.seq > lastExp && r.field && r.field.indexOf('pt.' + L + '.') === 0)).length;
-    let h = '<h1>Locations</h1>' + why('locs') + sectionBanner('pt');
+    let h = '<h1>Locations</h1>' + why('locs') + sectionBanner('pt') +
+      '<div class="banner"><div>' + esc(C.MIDSPAN_NOTE) + ' Centerline stations: ' + C.CENTERLINE_STATIONS_FT.map(s => C.fmtFt(s)).join(', ') + '.</div></div>';
     if (newSince >= 5) h += '<div class="banner"><div>' + newSince + ' locations have new readings since the last export.</div><button class="btn" data-go="' + vp('export') + '">Export now</button></div>';
     h += '<div class="list">' + locs.map(L => {
       const ds = C.pointsWithData(S(), L);
@@ -291,6 +309,10 @@
     const done = C.pointsWithData(S(), L);
     let h = '<h1>Location ' + esc(L) + '</h1>' + why('loc') +
       textField('loc.' + L + '.desc', 'Description', { placeholder: 'e.g. deep end, by ladder' }) +
+      chips('loc.' + L + '.kind', 'Touch-point type', [{ v: 'centerline', l: 'Centerline' }, { v: 'midspan', l: 'Mid-span deck touch' }]) +
+      (val('loc.' + L + '.kind') === 'midspan' ? '<div class="fnote">' + esc(C.MIDSPAN_NOTE) + '</div>' : '') +
+      '<div class="tlabel">Centerline station presets</div><div class="chips">' + C.CENTERLINE_STATIONS_FT.map(s =>
+        '<button class="chip' + (String(val('loc.' + L + '.station_ft')) === String(s) ? ' on' : '') + '" data-preset="loc.' + L + '.station_ft" data-v="' + s + '" data-unit="ft">' + s + ' ft<small> (' + (s * 0.3048).toFixed(2) + ' m)</small></button>').join('') + '</div>' +
       numField('loc.' + L + '.station_ft', 'Station along pool wall', 'ft') +
       numField('loc.' + L + '.gec_dist_ft', 'Distance from GEC', 'ft');
     if (sk) h += '<div class="banner skip"><div><b>Readings skipped here.</b> ' + esc(C.skipText(sk)) + '</div><button class="btn" data-unskip="pt.' + L + '">Measure anyway</button></div>';
@@ -305,10 +327,11 @@
   // Point entry: Voc then each tap Vsh and current, with an inline keypad.
   SCREENS.pt = function (r) {
     const L = r.a, d = r.b, p = 'pt.' + L + '.' + d;
-    const keys = C.pointKeys(L, d).concat([
-      { key: p + '.shunt300_vsh_v', kind: 'volts', label: '300 \u03a9 Vsh' },
-      { key: p + '.shunt300_i_ma', kind: 'ma', label: '300 \u03a9 current' },
+    const keys = C.pointKeys(L, d, S()).concat([
+      { key: p + '.shunt300_vsh_v', kind: 'volts', label: (C.shuntModel(S()) === 'rotary' ? 'Pos 8 \u00b7 ' : '') + '300 \u03a9 Vsh' },
+      { key: p + '.shunt300_i_ma', kind: 'ma', label: (C.shuntModel(S()) === 'rotary' ? 'Pos 8 \u00b7 ' : '') + '300 \u03a9 current' },
     ]);
+    const rotary = C.shuntModel(S()) === 'rotary';
     const c = C.pointCalcs(S(), L, d);
     const g = C.poolShellGuidance(S(), L, d);
     const pSkip = skipOf(p) || skipOf('pt.' + L) || skipOf('pt');
@@ -329,12 +352,12 @@
     }
     h += '<div class="grid"><div class="gh">Tap</div><div class="gh">Vsh</div><div class="gh">Current</div>' +
       '<div class="gl">Voc</div><div class="span2">' + cell(p + '.voc_v', 'volts') + '</div>';
-    for (const t of C.TAPS) h += '<div class="gl">' + t.label + '</div>' + cell(p + '.' + t.code + '.vsh_v', 'volts') + cell(p + '.' + t.code + '.i_ma', 'ma');
-    h += '<div class="gl">300 \u03a9</div>' + cell(p + '.shunt300_vsh_v', 'volts') + cell(p + '.shunt300_i_ma', 'ma');
+    for (const t of C.tapsFor(S())) h += '<div class="gl' + (t.pool_target ? ' targettap' : '') + '">' + (rotary && t.pos !== undefined ? t.pos + ' \u00b7 ' : '') + t.label + (t.pool_target ? ' \u2605' : '') + '</div>' + cell(p + '.' + t.code + '.vsh_v', 'volts') + cell(p + '.' + t.code + '.i_ma', 'ma');
+    h += '<div class="gl">' + (rotary ? '8 \u00b7 ' : '') + '300 \u03a9</div>' + cell(p + '.shunt300_vsh_v', 'volts') + cell(p + '.shunt300_i_ma', 'ma');
     h += '</div>';
     // live checks
     const k20 = c.k20.ok ? 'K20 ' + c.k20.v.toFixed(3) + ' \u2013 ' + c.k20.word : 'K20: ' + c.k20.why;
-    const tg = c.target.ok ? c.target.word + ' (20 k\u03a9 tap)' : '';
+    const tg = c.target.ok ? c.target.word + (rotary ? ' (Pos 7 \u00b7 20 k\u03a9 pool target)' : ' (20 k\u03a9 tap)') : '';
     const selFlags = flagsForKey(c, sel).concat(g.flags);
     const sagLine = g.sag.ok ? '300 \u03a9 sag from 20 k\u03a9: ' + Math.abs(g.sag.v).toFixed(1) + '% drop' : '';
     h += '<div class="live"><div>' + esc(k20) + '</div>' + (tg ? '<div>' + esc(tg) + '</div>' : '') + (sagLine ? '<div>' + esc(sagLine) + '</div>' : '') + rsLine(c, sel) +
@@ -402,15 +425,33 @@
     const locked = !!skipOf('gnd');
     const sp = C.input(S(), 'gnd.spacing_ft'), pd = C.input(S(), 'gnd.p_dist_ft');
     let pc = 'P/C ratio: ' + (sp.ok && pd.ok && sp.v ? (pd.v / sp.v).toFixed(3) + (Math.abs(pd.v / sp.v - 0.62) > 0.02 ? ' (not near 62%; note the layout)' : ' (near 62%)') : (!sp.ok ? sp.why : pd.why));
-    return '<h1>Ground resistance (AEMC 4620)</h1>' + why('gnd') + sectionBanner('gnd') +
-      chips('gnd.method', 'Method', ['3-pt 62%', 'Wenner', 'Other'], { locked }) +
-      numField('gnd.spacing_ft', 'Current probe distance (C)', 'ft', { locked }) +
-      numField('gnd.p_dist_ft', 'Potential probe distance (P)', 'ft', { locked }) +
-      '<div class="calc">' + esc(pc) + '</div>' +
-      numField('gnd.r_ohm', 'Resistance', 'ohm', { locked }) +
-      numField('gnd.noise_v', 'Noise voltage', 'volts', { locked }) +
+    const method = val('gnd.method');
+    let h = '<h1>Ground resistance (AEMC 4620)</h1>' + why('gnd') + sectionBanner('gnd') +
+      chips('gnd.method', 'Method', ['3-pt 62%', 'Wenner', 'Other'], { locked });
+    if (method === 'Wenner') {
+      h += '<p class="small">' + esc(C.WENNER_STAKE_NOTE) + ' Two orthogonal lines, Line A and Line B, at a = 2, 5, 10, 20, 40 ft (0.61, 1.52, 3.05, 6.10, 12.19 m). \u03c1 = 2\u03c0\u00b7a\u00b7R.</p>';
+      for (const line of ['A', 'B']) {
+        h += '<h2>Wenner Line ' + line + '</h2>';
+        for (const a of C.WENNER_SPACINGS_FT) {
+          const rk = 'gnd.wenner.' + line + '.' + a + '.r_ohm';
+          const bk = 'gnd.wenner.' + line + '.' + a + '.b_in';
+          const r = C.input(S(), rk);
+          const rho = r.ok ? C.wennerRho(a, r.v) : null;
+          const maxB = C.wennerStakeMaxIn(a);
+          h += numField(rk, 'Line ' + line + ' \u00b7 a = ' + C.fmtFt(a) + ' \u00b7 R', 'ohm', { locked, note: rho && rho.ok ? '\u03c1 = ' + C.fmtRho(rho.rho_ft) : '' }) +
+            numField(bk, 'Line ' + line + ' \u00b7 a = ' + a + ' ft stake depth b', 'in', { locked, note: 'Keep b \u2264 a/20 = ' + C.fmtIn(maxB) + '.' });
+        }
+      }
+    } else {
+      h += numField('gnd.spacing_ft', 'Current probe distance (C)', 'ft', { locked }) +
+        numField('gnd.p_dist_ft', 'Potential probe distance (P)', 'ft', { locked }) +
+        '<div class="calc">' + esc(pc) + '</div>' +
+        numField('gnd.r_ohm', 'Resistance', 'ohm', { locked });
+    }
+    h += numField('gnd.noise_v', 'Noise voltage', 'volts', { locked }) +
       numField('gnd.freq_hz', 'Test frequency', 'hz', { locked }) +
       textField('gnd.notes', 'Probe layout notes', { locked }) + navBar(vp('locs'), vp('clamp'));
+    return h;
   };
   SCREENS.clamp = function () {
     const locked = !!skipOf('clamp');
@@ -466,7 +507,7 @@
     const q = C.remoteRodCheck(st);
     const iso = C.isolatorResults(st);
     h += '<h2>Pool shell and 300 \u03a9 sag</h2>' + (g.note || g.flags.length ? '<div class="ritem"><b>' + esc((C.POOL_SHELLS.find(s => s.code === g.shell) || {}).label || 'Shell not recorded') + '</b><span>' + esc([g.sag.ok ? ('sag ' + Math.abs(g.sag.v).toFixed(1) + '% drop') : '', g.flags.join(' · '), g.note].filter(Boolean).join(' — ')) + '</span></div>' : '<p class="small">No shell sag note yet.</p>');
-    h += '<h2>Remote-rod qualification</h2>' + (q.warning ? '<div class="ritem"><b>' + (q.lower_bound ? 'Lower bound' : 'Unqualified') + '</b><span>' + esc(q.warning) + '</span></div>' : '<p class="small">' + (q.qualified ? '2-point remote rod qualified.' : 'No remote-rod warning.') + '</p>');
+    h += '<h2>Remote-earth dual-probe</h2>' + (q.warning ? '<div class="ritem"><b>' + (q.lower_bound ? 'Lower bound' : 'Unqualified') + '</b><span>' + esc(q.warning) + '</span></div>' : '<p class="small">' + (q.qualified ? 'R1 and R2 agree within 2%' + (q.tied ? ' and are tied together.' : '; tie-together not yet recorded.') : 'No remote-rod warning.') + '</p>');
     h += '<h2>Isolator and bypass</h2>' + iso.map(r => '<div class="ritem"><b>' + esc(r.label) + '</b><span>' + esc((r.status || 'blank') + (r.reason ? ' · ' + r.reason : '') + (r.r_ohm !== null ? ' · ' + r.r_ohm + ' \u03a9' : '') + (r.v !== null ? ' · ' + C.fmtV(r.v) : '')) + '</span></div>').join('');
     h += '<h2>Photos</h2><p class="small">' + st.photos.length + ' photos' + (orphan.length ? ', ' + orphan.length + ' not tied to a location' : '') + '.</p>';
     return h + navBar(vp('iso'), vp('export'));
@@ -697,7 +738,7 @@
     const activeSkips = {};
     for (const k in st.skips) if (st.skips[k].kind === 'skip') activeSkips[k] = { reason: C.skipText(st.skips[k]), auto: !!st.skips[k].auto, ts: st.skips[k].ts };
     add('visit_data.json', JSON.stringify({ visit_id: meta.visit_id, example: !!meta.example, app_version: C.APP_VERSION, calc_version: C.CALC_VERSION, schema_version: C.SCHEMA_VERSION,
-      label: 'DRAFT', fields: cur, skips: activeSkips, points: t.points, edits: t.edits }, null, 1));
+      label: 'DRAFT', fields: cur, display: C.exportDisplayMap(st), skips: activeSkips, points: t.points, edits: t.edits }, null, 1));
     const sm = { visit_id: meta.visit_id, note: 'Locations from typed station and deck distance only (guided sketch comes later).', locations: C.locations(st).map(L => ({ point_id: L, station_ft: val('loc.' + L + '.station_ft'), gec_dist_ft: val('loc.' + L + '.gec_dist_ft'), distances_ft: C.pointsWithData(st, L) })), reference: { gec_to_remote_ft: val('ref.gec_to_remote_ft'), ref_from_wall_ft: val('ref.ref_from_wall_ft') } };
     add('site_map.json', JSON.stringify(sm, null, 1));
     let notes = '# Visit notes (DRAFT)\n\nVisit ' + meta.visit_id + '\n\n## Site\n\n' + (val('notes.site') || '(none)') + '\n';
@@ -882,13 +923,17 @@
         conditionChips(ds.cond, ds.dist, 'Set for this point') + '<button class="btn ghost" data-act="sheetcancel">Close</button>');
       return;
     }
+    if (ds.preset) {
+      await setValue(ds.preset, Number(ds.v), ds.unit || 'ft', {});
+      render(); return;
+    }
     if (ds.chip) {
       // update in place so a half-typed text field elsewhere on the screen is not redrawn
       const k = ds.chip;
       if (ds.v === '' && /\.condition$/.test(k)) { await rec({ kind: 'void', field: k, reason: 'Cleared by operator', prev_value: val(k), screen: route().screen }); render(); return; }
       b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
       if (val(k) !== ds.v) await rec({ kind: 'set', field: k, value: ds.v, unit: '', screen: route().screen, prev_value: S().fields[k] ? S().fields[k].value : undefined, supersedes: S().fields[k] ? S().fields[k].record_id : undefined, reason: S().fields[k] ? 'Changed' : undefined });
-      if (k.startsWith('gnd.') || k.startsWith('site.pool_') || k.startsWith('site.deck_') || k.startsWith('site.water_') || k.startsWith('ref.') || k.startsWith('iso.') || /\.condition$/.test(k)) render();
+      if (k.startsWith('gnd.') || k.startsWith('site.pool_') || k.startsWith('site.deck_') || k.startsWith('site.water_') || k.startsWith('ref.') || k.startsWith('iso.') || k.startsWith('equip.shunt_box') || /\.kind$/.test(k) || /\.condition$/.test(k)) render();
       return;
     }
     if (ds.gear) { await setGear(ds.gear, ds.v); render(); return; }

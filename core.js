@@ -7,9 +7,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.2-draft';
+  const APP_VERSION = '0.1.3-draft';
   const SCHEMA_VERSION = 1;
-  const CALC_VERSION = 'calc-0.1.2-draft';
+  const CALC_VERSION = 'calc-0.1.3-draft';
 
   // Shunt box taps, highest first (the order they are read at a point).
   const TAPS = [
@@ -20,6 +20,29 @@
     { code: 'T500', nominal: 500, label: '500 \u03a9' },
     { code: 'T200', nominal: 200, label: '200 \u03a9' },
   ];
+  const TAP_2K = { code: 'T2k', nominal: 2000, label: '2 k\u03a9' };
+  const DEFAULT_SHUNT_MODEL = 'rotary';
+  const SHUNT_MODELS = [
+    { code: 'rotary', label: 'NEV-50 Lite \u2014 Rotary Switch (0\u20139 dial)' },
+    { code: 'banana', label: 'NEV-50 Lite \u2014 Banana-Plug LV1' },
+  ];
+  const ROTARY_POSITIONS = [
+    { pos: 0, tap: null, label: 'OPEN (Voc)' },
+    { pos: 1, tap: 'T200', nominal: 200, label: '200 \u03a9' },
+    { pos: 2, tap: 'T500', nominal: 500, label: '500 \u03a9' },
+    { pos: 3, tap: 'T1k', nominal: 1000, label: '1 k\u03a9' },
+    { pos: 4, tap: 'T2k', nominal: 2000, label: '2 k\u03a9' },
+    { pos: 5, tap: 'T3k', nominal: 3000, label: '3 k\u03a9' },
+    { pos: 6, tap: 'T10k', nominal: 10000, label: '10 k\u03a9' },
+    { pos: 7, tap: 'T20k', nominal: 20000, label: '20 k\u03a9', pool_target: true },
+    { pos: 8, tap: 'T300', nominal: 300, label: 'EXT R (J14/J15)' },
+    { pos: 9, tap: null, label: 'OPEN (spare)' },
+  ];
+  const ROTARY_HOOKUP_NOTE = '7-jack hookup: J1 IN red, J2 SOURCE COM black, J4 FUSED OUT red \u2192 Brymen +, J6 SHUNT IN red \u2192 Brymen COM + Fluke V+ stacked, J5 COM black \u2192 Fluke \u2212, J14/J15 EXT R.';
+  const WENNER_SPACINGS_FT = [2, 5, 10, 20, 40];
+  const WENNER_STAKE_NOTE = 'Stake depth b <= a/20. Keep stakes shallow relative to spacing.';
+  const CENTERLINE_STATIONS_FT = [1, 2, 3, 5, 8];
+  const MIDSPAN_NOTE = 'Mid-span deck touch points sit between bonding ties / corners. On outer-ring retrofits, 3D FEM showed mid-span ripple is the governing deck touch metric.';
 
   // BM869S mA-range burden, 3.3 mV/mA (maker figure, no tolerance stated).
   const BM869S_BURDEN_OHM = 3.3;
@@ -279,6 +302,65 @@
     if (inch === null || inch === undefined || !isFinite(inch)) return '';
     return Number(inch).toFixed(1) + ' in (' + (inch * 25.4).toFixed(1) + ' mm)';
   }
+  function fmtRho(rhoFt) {
+    if (rhoFt === null || rhoFt === undefined || !isFinite(rhoFt)) return '';
+    return Number(rhoFt).toFixed(1) + ' \u03a9\u00b7ft (' + (rhoFt * 0.3048).toFixed(1) + ' \u03a9\u00b7m)';
+  }
+  function displayFor(key, value, unit) {
+    if (value === null || value === undefined || value === '') return '';
+    const n = Number(value);
+    if ((unit === 'ft' || /_ft$/.test(key)) && isFinite(n)) return fmtFt(n);
+    if ((unit === 'in' || /_in$/.test(key)) && isFinite(n)) return fmtIn(n);
+    if (/\.rho$/.test(key) && isFinite(n)) return fmtRho(n);
+    return String(value) + (unit ? ' ' + unit : '');
+  }
+  function shuntModel(state) {
+    const v = state ? String(fieldText(state, 'equip.shunt_box.model') || '') : '';
+    return v === 'banana' ? 'banana' : DEFAULT_SHUNT_MODEL;
+  }
+  function tapsFor(state) {
+    if (shuntModel(state) !== 'rotary') return TAPS.slice();
+    return [
+      { code: 'T20k', nominal: 20000, label: '20 k\u03a9', pos: 7, pool_target: true },
+      { code: 'T10k', nominal: 10000, label: '10 k\u03a9', pos: 6 },
+      { code: 'T3k', nominal: 3000, label: '3 k\u03a9', pos: 5 },
+      { code: 'T2k', nominal: 2000, label: '2 k\u03a9', pos: 4 },
+      { code: 'T1k', nominal: 1000, label: '1 k\u03a9', pos: 3 },
+      { code: 'T500', nominal: 500, label: '500 \u03a9', pos: 2 },
+      { code: 'T200', nominal: 200, label: '200 \u03a9', pos: 1 },
+    ];
+  }
+  function rotaryPosFor(code) {
+    return ROTARY_POSITIONS.find(p => p.tap === code) || null;
+  }
+  function probeDiffPct(v1, v2) {
+    const a = Number(v1), b = Number(v2);
+    if (!isFinite(a) || !isFinite(b)) return { ok: false, why: 'Need V_R1 and V_R2' };
+    const m = Math.max(Math.abs(a), Math.abs(b));
+    if (m === 0) return { ok: false, why: 'Both probe voltages are zero' };
+    return { ok: true, v: Math.abs(a - b) / m * 100 };
+  }
+  function wennerRho(aFt, rOhm) {
+    const a = Number(aFt), r = Number(rOhm);
+    if (!isFinite(a) || !isFinite(r) || a <= 0) return { ok: false, why: 'Need spacing and resistance' };
+    const rho_ft = 2 * Math.PI * a * r;
+    return { ok: true, rho_ft, rho_m: rho_ft * 0.3048 };
+  }
+  function wennerStakeMaxIn(aFt) {
+    return Number(aFt) / 20 * 12;
+  }
+  function wennerRows(state) {
+    const rows = [];
+    for (const line of ['A', 'B']) {
+      for (const a of WENNER_SPACINGS_FT) {
+        const r = input(state, 'gnd.wenner.' + line + '.' + a + '.r_ohm');
+        const b = input(state, 'gnd.wenner.' + line + '.' + a + '.b_in');
+        const rho = r.ok ? wennerRho(a, r.v) : { ok: false, why: r.why };
+        rows.push({ line, a_ft: a, r, b, rho, stake_max_in: wennerStakeMaxIn(a) });
+      }
+    }
+    return rows;
+  }
   function fieldText(state, key) {
     const f = state.fields[key];
     if (!f || f.value === null || f.value === undefined || f.value === '') return '';
@@ -331,22 +413,32 @@
   }
   function remoteRodCheck(state) {
     const d = input(state, 'ref.gec_to_remote_ft');
-    const d2 = input(state, 'ref.second_distance_ft');
     const spacing = input(state, 'ref.neighbor_spacing_ft');
+    const probeGap = input(state, 'ref.r1_r2_spacing_ft');
+    const v1 = input(state, 'ref.v_r1_v');
+    const v2 = input(state, 'ref.v_r2_v');
     const nearby = String(fieldText(state, 'ref.nearby_neighbor_rods') || '') === 'Y';
-    const qualified = d2.ok;
+    const skipped = !!(skipFor(state, 'ref') || skipFor(state, 'ref.v_r1_v') || skipFor(state, 'ref.v_r2_v'));
+    const diff = (v1.ok && v2.ok) ? probeDiffPct(v1.v, v2.v) : { ok: false, why: 'Need V_R1 and V_R2' };
+    const within = diff.ok && diff.v <= 2.0;
+    const qualified = within && !skipped;
+    const tie_enabled = qualified;
+    const tied = qualified && String(fieldText(state, 'ref.tied_together') || '') === 'Y';
     const suburban = nearby || (spacing.ok && spacing.v >= 15 && spacing.v <= 40);
     const dist = d.ok ? d.v : null;
     const inBand = dist !== null && dist >= 90 && dist <= 105;
-    const lower_bound = !qualified && inBand;
+    const lower_bound = !qualified && (inBand || skipped || (diff.ok && !within) || (!diff.ok && dist !== null));
     let warning = '';
-    if (lower_bound) {
-      warning = 'Unqualified remote rod at ' + fmtFt(dist) +
-        ': a single ~90\u2013100 ft (27\u201330 m) rod in a suburban neighborhood is a lower bound. Neighboring ground rods (~20\u201330 ft side-yard spacing) can raise earth potential ~5\u00d7 vs an isolated lot and cause 13\u201334% under-reading of true remote NEV. Record a second remote-rod distance to qualify the 2-point check.';
-    } else if (!qualified && dist !== null && suburban) {
-      warning = 'Single remote rod is not 2-point qualified. Nearby neighbor ground rods can skew remote NEV; record a second distance or treat the reading as a lower bound.';
+    if (!qualified) {
+      warning = (diff.ok && !within
+        ? 'R1 and R2 differ by ' + diff.v.toFixed(1) + '% (over 2.0%). Relocate further out'
+        : 'Remote-earth dual-probe check is not qualified. Relocate further out') +
+        ' and drive R1 and R2 approximately 25 ft (7.62 m) apart in open yard clear of the pool and neighbor ground-rod earth domes. ' +
+        'An unqualified rod is a lower bound: neighboring ground rods (~20\u201330 ft side-yard spacing) can raise earth potential ~5\u00d7 vs an isolated lot and cause 13\u201334% under-reading of true remote NEV.';
+      if (inBand && dist !== null) warning = 'Unqualified remote rod at ' + fmtFt(dist) + '. ' + warning;
     }
-    return { qualified, lower_bound, warning, suburban, distance_ft: dist, second_distance_ft: d2.ok ? d2.v : null };
+    return { qualified, lower_bound, warning, suburban, distance_ft: dist, probe_spacing_ft: probeGap.ok ? probeGap.v : null,
+      diff_pct: diff, tie_enabled, tied, v_r1: v1.ok ? v1.v : null, v_r2: v2.ok ? v2.v : null };
   }
   function isolatorResults(state) {
     return ISOLATOR_CHECKS.map(c => {
@@ -384,7 +476,7 @@
     const out = { voc, taps: [], k20: null, target: null };
     if (voc.ok) out.voc_flags = rangeFlags('volts', voc.v, voc.f.range, ctx); else out.voc_flags = [];
     let prev = null;
-    for (const t of TAPS) {
+    for (const t of tapsFor(state)) {
       const vk = p + '.' + t.code + '.vsh_v', ik = p + '.' + t.code + '.i_ma';
       const vsh = input(state, vk), ima = input(state, ik);
       const rt = input(state, 'tap.' + t.code + '.r_meas_ohm');
@@ -446,10 +538,10 @@
     for (const k in state.skips) { const m = new RegExp('^pt\\.' + loc + '\\.(\\d+)').exec(k); if (m) ds.add(m[1]); }
     return Array.from(ds).sort((a, b) => a - b);
   }
-  function pointKeys(loc, d) {
+  function pointKeys(loc, d, state) {
     const p = 'pt.' + loc + '.' + d;
     const keys = [{ key: p + '.voc_v', kind: 'volts', label: 'Voc (open circuit)' }];
-    for (const t of TAPS) {
+    for (const t of tapsFor(state)) {
       keys.push({ key: p + '.' + t.code + '.vsh_v', kind: 'volts', label: t.label + ' Vsh', tap: t.code });
       keys.push({ key: p + '.' + t.code + '.i_ma', kind: 'ma', label: t.label + ' current', tap: t.code });
     }
@@ -465,7 +557,7 @@
   function toCSV(cols, rows) {
     return [cols.join(',')].concat(rows.map(r => cols.map(c => csvCell(r[c])).join(','))).join('\r\n') + '\r\n';
   }
-  const LONG_COLS = ['site_id', 'job', 'visit_date', 'sheet', 'row', 'example', 'field', 'value', 'unit',
+  const LONG_COLS = ['site_id', 'job', 'visit_date', 'sheet', 'row', 'example', 'field', 'value', 'unit', 'display',
     'level', 'point_id', 'distance_ft', 'meter', 'range', 'flag', 'status', 'skip_reason', 'edit_count',
     'first_value', 'last_edit_ts', 'record_id', 'field_key'];
   const POINT_COLS = ['site_id', 'visit_id', 'visit_date', 'point_id', 'distance_ft', 'station_ft', 'gec_dist_ft',
@@ -507,19 +599,24 @@
       'site.pool_shell', 'site.pool_bonding', 'site.deck_type', 'site.water_type',
       'site.visit_no', 'site.code_edition', 'pre.lead_zero_v', 'pre.noise_floor_v', 'pre.fuse_ok',
       'ref.gec_to_remote_ft', 'ref.ref_from_wall_ft', 'ref.rod_depth_in', 'ref.probe_r_ohm',
-      'ref.second_distance_ft', 'ref.neighbor_spacing_ft', 'ref.lot_spacing_ft', 'ref.nearby_neighbor_rods',
+      'ref.r1_r2_spacing_ft', 'ref.v_r1_v', 'ref.v_r2_v', 'ref.tied_together',
+      'ref.neighbor_spacing_ft', 'ref.lot_spacing_ft', 'ref.nearby_neighbor_rods',
+      'equip.shunt_box.model',
       'gnd.method', 'gnd.spacing_ft', 'gnd.p_dist_ft', 'gnd.r_ohm', 'gnd.noise_v', 'gnd.freq_hz',
       'clamp.loop_r_ohm', 'clamp.current_a',
       'iso.utility.status', 'iso.utility.v', 'iso.utility.i_ma', 'iso.utility.r_ohm', 'iso.utility.reason',
       'iso.coax.status', 'iso.coax.v', 'iso.coax.i_ma', 'iso.coax.r_ohm', 'iso.coax.reason',
       'iso.pipe.status', 'iso.pipe.v', 'iso.pipe.i_ma', 'iso.pipe.r_ohm', 'iso.pipe.reason',
-      'tap.T300.r_meas_ohm'];
+      'tap.T300.r_meas_ohm', 'tap.T2k.r_meas_ohm'];
     for (const e of EQUIPMENT) { keys.push('equip.' + e.id + '.on_hand'); if (e.serial) { keys.push('equip.' + e.id + '.serial', 'equip.' + e.id + '.cal_due'); } }
-    for (const t of TAPS) keys.push('tap.' + t.code + '.r_meas_ohm');
+    for (const t of tapsFor(state)) keys.push('tap.' + t.code + '.r_meas_ohm');
+    for (const line of ['A', 'B']) for (const a of WENNER_SPACINGS_FT) {
+      keys.push('gnd.wenner.' + line + '.' + a + '.r_ohm', 'gnd.wenner.' + line + '.' + a + '.b_in');
+    }
     for (const L of locations(state)) {
-      keys.push('loc.' + L + '.desc', 'loc.' + L + '.station_ft', 'loc.' + L + '.gec_dist_ft');
+      keys.push('loc.' + L + '.desc', 'loc.' + L + '.kind', 'loc.' + L + '.station_ft', 'loc.' + L + '.gec_dist_ft');
       for (const d of pointsWithData(state, L)) {
-        for (const pk of pointKeys(L, d)) keys.push(pk.key);
+        for (const pk of pointKeys(L, d, state)) keys.push(pk.key);
         keys.push('pt.' + L + '.' + d + '.shunt300_vsh_v', 'pt.' + L + '.' + d + '.shunt300_i_ma');
       }
     }
@@ -551,7 +648,8 @@
       }
       long.push(Object.assign({}, base, {
         sheet: pk.sheet, row: pk.row, example, field: pk.field, value: status === 'MEASURED' ? f.value : '',
-        unit: unitFor(key, f), level: '', point_id: pk.point_id, distance_ft: pk.distance_ft,
+        unit: unitFor(key, f), display: status === 'MEASURED' ? displayFor(key, f.value, unitFor(key, f)) : '',
+        level: '', point_id: pk.point_id, distance_ft: pk.distance_ft,
         meter: f && !sk ? f.meter || '' : '', range: f && !sk ? f.range || '' : '', flag, status,
         skip_reason: sk ? skipText(sk) : '', edit_count: Math.max(0, hist.length - 1),
         first_value: hist.length > 1 ? hist[0].value : '', last_edit_ts: hist.length > 1 ? hist[hist.length - 1].ts : '',
@@ -614,7 +712,28 @@
         meter: '', range: '', flag: '', status: 'SKIPPED', skip_reason: skipText(r), edit_count: 0, first_value: '',
         last_edit_ts: '', record_id: r.record_id, field_key: t }));
     }
+    for (const row of wennerRows(state)) {
+      if (!row.rho.ok) continue;
+      const key = 'gnd.wenner.' + row.line + '.' + row.a_ft + '.rho';
+      long.push(Object.assign({}, base, {
+        sheet: 'GROUND_4620', row: 'Wenner-' + row.line + '-' + row.a_ft + 'ft', example, field: 'rho',
+        value: round(row.rho.rho_ft, 3), unit: 'ohm-ft', display: fmtRho(row.rho.rho_ft),
+        level: '', point_id: '', distance_ft: row.a_ft, meter: '', range: '', flag: '', status: 'MEASURED',
+        skip_reason: '', edit_count: 0, first_value: '', last_edit_ts: '', record_id: '', field_key: key }));
+    }
     return { long, points, edits, skips: skipsRows };
+  }
+  function exportDisplayMap(state) {
+    const out = {};
+    for (const key of expectedKeys(state)) {
+      const f = state.fields[key];
+      if (!f || f.value === null || f.value === undefined || f.value === '') continue;
+      out[key] = displayFor(key, f.value, unitFor(key, f));
+    }
+    for (const row of wennerRows(state)) {
+      if (row.rho.ok) out['gnd.wenner.' + row.line + '.' + row.a_ft + '.rho'] = fmtRho(row.rho.rho_ft);
+    }
+    return out;
   }
   // ---------- Import sheet rows (WORKBOOK_IMPORT_SCHEMA.md v1) ----------
   const IMPORT_COLS = ['site_visit_id', 'location_id', 'gec_dist_ft', 'gec_dist_m', 'reading_type', 'meter', 'range', 'tap_ohm',
@@ -641,11 +760,11 @@
         continue;
       }
       for (const d of ds) {
-        for (const pk of pointKeys(L, d)) {
+        for (const pk of pointKeys(L, d, state)) {
           const sk = skipFor(state, pk.key), f = state.fields[pk.key];
           const has = f && f.value !== null && f.value !== '';
           if (!sk && !has) continue; // blank: not taken and not skipped (listed in readings_long.csv)
-          const t = pk.tap ? TAPS.find(x => x.code === pk.tap) : null;
+          const t = pk.tap ? tapsFor(state).find(x => x.code === pk.tap) : null;
           const type = /voc_v$/.test(pk.key) ? 'VOC' : (/vsh_v$/.test(pk.key) ? 'VSH' : 'ISH');
           const hist = (state.history[pk.key] || []).filter(r => r.kind === 'set' || r.kind === 'void');
           let value = '', unit = '', meter = '', range = '', time = '';
@@ -696,8 +815,9 @@
       ['ref_rod', 'Y'],
       ['tape', 'Y'],
       ['aemc6417', 'Y', 'EXAMPLE-6417-001', '2027-06-30'],
-      ['aemc4620', 'N'],
+      ['aemc4620', 'Y', 'EXAMPLE-4620-001', '2027-06-30'],
     ];
+    add('equip.shunt_box.model', 'rotary');
     for (const g of gear) {
       add('equip.' + g[0] + '.on_hand', g[1]);
       if (g[2]) { add('equip.' + g[0] + '.serial', g[2]); add('equip.' + g[0] + '.cal_due', g[3]); }
@@ -706,28 +826,33 @@
     add('pre.noise_floor_v', 0.0018, 'V', { meter: 'Fluke 87V', range: 'mV', entered: '1.8 mV' });
     add('pre.fuse_ok', 'Y');
 
-    const tapR = { T20k: 19980, T10k: 10040, T3k: 3012, T1k: 998, T500: 502, T200: 199.4 };
-    for (const t of TAPS) add('tap.' + t.code + '.r_meas_ohm', tapR[t.code], 'ohm');
+    const tapR = { T20k: 19980, T10k: 10040, T3k: 3012, T2k: 2008, T1k: 998, T500: 502, T200: 199.4 };
+    for (const t of tapsFor({ fields: { 'equip.shunt_box.model': { value: 'rotary' } } })) add('tap.' + t.code + '.r_meas_ohm', tapR[t.code], 'ohm');
     add('tap.T300.r_meas_ohm', 301.2, 'ohm');
 
     add('ref.gec_to_remote_ft', 98, 'ft');
     add('ref.ref_from_wall_ft', 28, 'ft');
     add('ref.rod_depth_in', 18, 'in');
     add('ref.probe_r_ohm', 46.2, 'ohm');
+    add('ref.r1_r2_spacing_ft', 25, 'ft');
+    add('ref.v_r1_v', 1.200, 'V', { meter: 'Fluke 87V', range: '6V', entered: '1.200 V' });
+    add('ref.v_r2_v', 1.188, 'V', { meter: 'Fluke 87V', range: '6V', entered: '1.188 V' });
+    add('ref.tied_together', 'Y');
     add('ref.nearby_neighbor_rods', 'Y');
     add('ref.neighbor_spacing_ft', 25, 'ft');
     add('ref.lot_spacing_ft', 28, 'ft');
-    add('ref.notes', 'EXAMPLE — single remote rod 98 ft (29.87 m) from the GEC. Neighbor ground rods about 25 ft (7.62 m) apart in the side yard. Second qualifying distance not taken; treat 98 ft as a lower bound.');
+    add('ref.notes', 'EXAMPLE — R1 and R2 driven 25 ft (7.62 m) apart in open yard, 98 ft (29.87 m) from the GEC. V_R1 and V_R2 agree within 2%; probes tied together for shunt-box tests.');
 
     const locs = [
-      { id: 'L1', desc: 'EXAMPLE — deep end, stainless ladder', station: 8, gec: 16, voc1: 1.240 },
-      { id: 'L2', desc: 'EXAMPLE — west wall, mid-pool', station: 24, gec: 22, voc1: 1.080 },
-      { id: 'L3', desc: 'EXAMPLE — shallow end, entry steps', station: 40, gec: 30, voc1: 0.920 },
+      { id: 'L1', desc: 'EXAMPLE — deep end, stainless ladder', kind: 'centerline', station: 8, gec: 16, voc1: 1.240 },
+      { id: 'L2', desc: 'EXAMPLE — west wall mid-span between bonding ties', kind: 'midspan', station: 5, gec: 22, voc1: 1.080 },
+      { id: 'L3', desc: 'EXAMPLE — shallow end, entry steps', kind: 'centerline', station: 3, gec: 30, voc1: 0.920 },
     ];
-    const kTap = { T20k: 0.968, T10k: 0.930, T3k: 0.820, T1k: 0.635, T500: 0.488, T200: 0.322 };
+    const kTap = { T20k: 0.968, T10k: 0.930, T3k: 0.820, T2k: 0.740, T1k: 0.635, T500: 0.488, T200: 0.322 };
     for (const loc of locs) {
       add('loc.' + loc.id + '.added', 'Y', '', { location: loc.id });
       add('loc.' + loc.id + '.desc', loc.desc, '', { location: loc.id });
+      add('loc.' + loc.id + '.kind', loc.kind, '', { location: loc.id });
       add('loc.' + loc.id + '.station_ft', loc.station, 'ft', { location: loc.id });
       add('loc.' + loc.id + '.gec_dist_ft', loc.gec, 'ft', { location: loc.id });
       add('loc.' + loc.id + '.notes', 'EXAMPLE — 1–5 ft (0.30–1.52 m) deck grid at this location.', '', { location: loc.id });
@@ -738,7 +863,7 @@
         const vocRange = Math.abs(voc) < 0.6 ? 'mV' : '6V';
         const vocEntered = vocRange === 'mV' ? (voc * 1000).toFixed(1) + ' mV' : voc.toFixed(3) + ' V';
         add(p + '.voc_v', voc, 'V', Object.assign({ meter: 'Fluke 87V', range: vocRange, entered: vocEntered }, extraBase));
-        for (const t of TAPS) {
+        for (const t of tapsFor({ fields: { 'equip.shunt_box.model': { value: 'rotary' } } })) {
           const vsh = round(voc * kTap[t.code], 3);
           const ima = round(vsh / tapR[t.code] * 1000, 4);
           const vRange = Math.abs(vsh) < 0.6 ? 'mV' : '6V';
@@ -756,6 +881,15 @@
         add(p + '.shunt300_i_ma', i300, 'mA', Object.assign({ meter: 'BM869S #1', range: Math.abs(i300) < 0.5 ? '500uA' : '5000uA', entered: i300.toFixed(4) + ' mA' }, extraBase));
       }
     }
+    add('gnd.method', 'Wenner');
+    const wennerR = { A: { 2: 48.2, 5: 31.6, 10: 22.4, 20: 16.8, 40: 12.1 }, B: { 2: 51.0, 5: 33.1, 10: 23.0, 20: 17.2, 40: 12.4 } };
+    for (const line of ['A', 'B']) {
+      for (const a of WENNER_SPACINGS_FT) {
+        add('gnd.wenner.' + line + '.' + a + '.r_ohm', wennerR[line][a], 'ohm');
+        add('gnd.wenner.' + line + '.' + a + '.b_in', Math.min(6, wennerStakeMaxIn(a)), 'in');
+      }
+    }
+    add('gnd.notes', 'EXAMPLE — Wenner Line A and Line B at a = 2, 5, 10, 20, 40 ft (0.61–12.19 m). Stake depth kept at or below a/20.');
     add('clamp.loop_r_ohm', 1.6, 'ohm');
     add('clamp.current_a', 0.014, 'A');
     add('clamp.notes', 'EXAMPLE — clamped on the bonding jumper at the equipment pad.');
@@ -773,7 +907,7 @@
     add('site.site_id', 'EXAMPLE-POOL-01');
     return {
       fields,
-      skips: [{ field: 'gnd', reason_code: 'equipment', note: 'AEMC 4620 ground tester not on hand', auto: true }],
+      skips: [],
     };
   }
   function needsExampleFill(meta, state) {
@@ -790,11 +924,14 @@
     return true;
   }
 
-  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, TAPS, BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
+  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, TAPS, TAP_2K, DEFAULT_SHUNT_MODEL, SHUNT_MODELS, ROTARY_POSITIONS, ROTARY_HOOKUP_NOTE,
+    WENNER_SPACINGS_FT, WENNER_STAKE_NOTE, CENTERLINE_STATIONS_FT, MIDSPAN_NOTE,
+    BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
     POOL_SHELLS, POOL_BONDING, POOL_DECK, POOL_WATER, ISOLATOR_CHECKS, ISOLATOR_NOTE, HIGH_Z_SAG_NOTE,
     SKIP_REASONS, EDIT_REASONS, isoLocal, fmtET, canonical, sha256Hex, sha256Bytes, hashRecord, verifyChain, buildState,
     skipFor, skipText, input, fieldStatus, rangeFlags, k20Words, targetWords, pointCalcs, calcText, locations, pointsWithData,
-    pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, expectedKeys, fmtV, fmtFt, fmtIn, parseKey, round,
+    pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, exportDisplayMap, expectedKeys, fmtV, fmtFt, fmtIn, fmtRho, parseKey, round,
+    shuntModel, tapsFor, rotaryPosFor, probeDiffPct, wennerRho, wennerStakeMaxIn, wennerRows,
     isHighZShell, shuntSagPct, poolTargetFlags, poolShellGuidance, remoteRodCheck, isolatorResults,
     exampleVisitSeed, needsExampleFill };
 });

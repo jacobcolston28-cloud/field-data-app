@@ -16,8 +16,8 @@ function stateFrom(pairs) {
   }, p)));
 }
 
-test('app version is 0.1.2-draft', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.2-draft');
+test('app version is 0.1.3-draft', () => {
+  assert.strictEqual(C.APP_VERSION, '0.1.3-draft');
 });
 
 test('pool shell catalog includes the four field wall types with modeled source ohms', () => {
@@ -112,20 +112,46 @@ test('unqualified 95-100 ft remote rod is a lower bound in a suburban neighborho
   assert.match(q.warning, /lower bound/i);
   assert.match(q.warning, /13.?34%/);
   assert.match(q.warning, /5/);
-  assert.match(q.warning, /90.?100 ft \(27.?30 m\)|95.?100 ft/);
+  assert.match(q.warning, /98\.0 ft \(29\.87 m\)|90.?100 ft \(27.?30 m\)|95.?100 ft/);
   assert.match(q.warning, /20.?30 ft/);
+  assert.match(q.warning, /25 ft \(7\.6/);
 });
 
-test('a second remote-rod distance qualifies the 2-point check', () => {
+test('dual remote probes within 2 percent qualify and enable the tied-together record', () => {
   const st = stateFrom([
     { field: 'ref.gec_to_remote_ft', value: 98, unit: 'ft' },
-    { field: 'ref.second_distance_ft', value: 140, unit: 'ft' },
+    { field: 'ref.r1_r2_spacing_ft', value: 25, unit: 'ft' },
+    { field: 'ref.v_r1_v', value: 1.200, unit: 'V' },
+    { field: 'ref.v_r2_v', value: 1.188, unit: 'V' },
+    { field: 'ref.tied_together', value: 'Y' },
+  ]);
+  const q = C.remoteRodCheck(st);
+  assert.ok(q.diff_pct.ok);
+  assert.ok(q.diff_pct.v <= 2.0, 'diff ' + q.diff_pct.v);
+  assert.strictEqual(q.qualified, true);
+  assert.strictEqual(q.tie_enabled, true);
+  assert.strictEqual(q.tied, true);
+  assert.strictEqual(q.lower_bound, false);
+  assert.match(C.fmtFt(25), /25\.0 ft \(7\.62 m\)/);
+});
+
+test('dual remote probes over 2 percent stay unqualified and warn to relocate', () => {
+  const st = stateFrom([
+    { field: 'ref.gec_to_remote_ft', value: 98, unit: 'ft' },
+    { field: 'ref.r1_r2_spacing_ft', value: 25, unit: 'ft' },
+    { field: 'ref.v_r1_v', value: 1.200, unit: 'V' },
+    { field: 'ref.v_r2_v', value: 1.100, unit: 'V' },
     { field: 'ref.nearby_neighbor_rods', value: 'Y' },
   ]);
   const q = C.remoteRodCheck(st);
-  assert.strictEqual(q.qualified, true);
-  assert.strictEqual(q.lower_bound, false);
-  assert.ok(!q.warning || !/lower bound/i.test(q.warning));
+  assert.ok(q.diff_pct.ok);
+  assert.ok(q.diff_pct.v > 2.0);
+  assert.strictEqual(q.qualified, false);
+  assert.strictEqual(q.tie_enabled, false);
+  assert.strictEqual(q.lower_bound, true);
+  assert.match(q.warning, /relocate|further out/i);
+  assert.match(q.warning, /13.?34%/);
+  assert.match(q.warning, /25 ft \(7\.6/);
 });
 
 test('isolator catalog and bypass note cover earth-dome coupling and coax leak', () => {
@@ -186,10 +212,106 @@ test('expected export keys include the new pool, reference, and isolator fields'
     Object.assign({ kind: 'set', seq: i + 1, record_id: 'r' + i, ts: 't' }, f)));
   const keys = C.expectedKeys(st);
   for (const k of ['site.pool_shell', 'site.pool_bonding', 'site.deck_type', 'site.water_type',
-    'ref.second_distance_ft', 'ref.neighbor_spacing_ft', 'ref.nearby_neighbor_rods',
-    'iso.utility.status', 'iso.coax.status', 'iso.pipe.status']) {
+    'ref.r1_r2_spacing_ft', 'ref.v_r1_v', 'ref.v_r2_v', 'ref.tied_together',
+    'ref.neighbor_spacing_ft', 'ref.nearby_neighbor_rods',
+    'iso.utility.status', 'iso.coax.status', 'iso.pipe.status',
+    'equip.shunt_box.model', 'tap.T2k.r_meas_ohm']) {
     assert.ok(keys.indexOf(k) >= 0, 'missing ' + k);
   }
+});
+
+test('rotary shunt catalog maps the 0-9 cam switch and defaults to rotary', () => {
+  assert.strictEqual(C.DEFAULT_SHUNT_MODEL, 'rotary');
+  assert.ok(C.SHUNT_MODELS.some(m => m.code === 'rotary' && /Rotary Switch/.test(m.label)));
+  assert.ok(C.SHUNT_MODELS.some(m => m.code === 'banana' && /Banana-Plug LV1/.test(m.label)));
+  const pos = {};
+  for (const p of C.ROTARY_POSITIONS) pos[p.pos] = p;
+  assert.match(pos[0].label, /OPEN.*Voc|Voc.*OPEN/i);
+  assert.strictEqual(pos[1].nominal, 200);
+  assert.strictEqual(pos[2].nominal, 500);
+  assert.strictEqual(pos[3].nominal, 1000);
+  assert.strictEqual(pos[4].nominal, 2000);
+  assert.strictEqual(pos[5].nominal, 3000);
+  assert.strictEqual(pos[6].nominal, 10000);
+  assert.strictEqual(pos[7].nominal, 20000);
+  assert.ok(pos[7].pool_target);
+  assert.match(pos[8].label, /EXT R|J14/);
+  assert.match(pos[9].label, /OPEN.*spare|spare/i);
+  assert.match(C.ROTARY_HOOKUP_NOTE, /J1 IN/);
+  assert.match(C.ROTARY_HOOKUP_NOTE, /J2 SOURCE COM/);
+  assert.match(C.ROTARY_HOOKUP_NOTE, /J4 FUSED OUT/);
+  assert.match(C.ROTARY_HOOKUP_NOTE, /J6 SHUNT IN/);
+  assert.match(C.ROTARY_HOOKUP_NOTE, /J5 COM/);
+  assert.match(C.ROTARY_HOOKUP_NOTE, /J14\/J15 EXT R/);
+});
+
+test('rotary model includes the 2 kohm tap in point calcs; banana model does not', () => {
+  const rotary = stateFrom([{ field: 'equip.shunt_box.model', value: 'rotary' }]);
+  const banana = stateFrom([{ field: 'equip.shunt_box.model', value: 'banana' }]);
+  assert.ok(C.tapsFor(rotary).some(t => t.code === 'T2k' && t.nominal === 2000));
+  assert.ok(!C.tapsFor(banana).some(t => t.code === 'T2k'));
+  assert.ok(C.pointKeys('L1', '1', rotary).some(k => k.tap === 'T2k'));
+  assert.ok(!C.pointKeys('L1', '1', banana).some(k => k.tap === 'T2k'));
+});
+
+test('Wenner helper uses rho = 2 pi a R in ohm-ft with ohm-m in parentheses', () => {
+  assert.deepStrictEqual(C.WENNER_SPACINGS_FT, [2, 5, 10, 20, 40]);
+  const rho = C.wennerRho(10, 20);
+  assert.ok(rho.ok);
+  const expectFt = 2 * Math.PI * 10 * 20;
+  assert.ok(Math.abs(rho.rho_ft - expectFt) < 1e-9);
+  assert.ok(Math.abs(rho.rho_m - expectFt * 0.3048) < 1e-9);
+  assert.match(C.fmtRho(rho.rho_ft), /Ω·ft|ohm-ft|\u03a9\u00b7ft/);
+  assert.match(C.fmtRho(rho.rho_ft), /\(.*\u03a9\u00b7m\)|\(.*ohm-m\)/);
+  assert.ok(C.wennerStakeMaxIn(10) <= 10 / 20 * 12 + 1e-9);
+  assert.match(C.WENNER_STAKE_NOTE, /b\s*<=\s*a\/20|b ≤ a\/20/);
+});
+
+test('location presets include centerline stations and mid-span deck touch points', () => {
+  assert.deepStrictEqual(C.CENTERLINE_STATIONS_FT, [1, 2, 3, 5, 8]);
+  assert.match(C.MIDSPAN_NOTE, /mid-span/i);
+  assert.match(C.MIDSPAN_NOTE, /bonding ties|corners/i);
+});
+
+test('practice visit seeds dual-probe, rotary shunt, Wenner, and mid-span examples', () => {
+  const s = C.exampleVisitSeed({ visitDate: '2026-12-22' });
+  const m = {};
+  for (const f of s.fields) m[f.field] = f;
+  assert.strictEqual(m['equip.shunt_box.model'].value, 'rotary');
+  assert.ok(Number(m['tap.T2k.r_meas_ohm'].value) > 0);
+  assert.ok(Number(m['pt.L1.1.T2k.vsh_v'].value) > 0);
+  assert.strictEqual(Number(m['ref.r1_r2_spacing_ft'].value), 25);
+  assert.ok(Number(m['ref.v_r1_v'].value) > 0);
+  assert.ok(Number(m['ref.v_r2_v'].value) > 0);
+  assert.strictEqual(m['ref.tied_together'].value, 'Y');
+  const st = C.buildState(s.fields.map((f, i) => Object.assign({ kind: 'set', seq: i + 1, record_id: 'r' + i, ts: 't' }, f)));
+  const q = C.remoteRodCheck(st);
+  assert.strictEqual(q.qualified, true);
+  assert.strictEqual(q.tied, true);
+  assert.strictEqual(m['gnd.method'].value, 'Wenner');
+  for (const line of ['A', 'B']) {
+    for (const a of [2, 5, 10, 20, 40]) {
+      assert.ok(Number(m['gnd.wenner.' + line + '.' + a + '.r_ohm'].value) > 0, line + ' ' + a);
+    }
+  }
+  assert.ok(['centerline', 'midspan'].indexOf(m['loc.L1.kind'].value) >= 0);
+  assert.ok(s.fields.some(f => f.field.indexOf('loc.') === 0 && f.field.endsWith('.kind') && f.value === 'midspan'));
+  assert.strictEqual(m['equip.aemc4620.on_hand'].value, 'Y');
+});
+
+test('export JSON and CSV keep US customary units first with metric in parentheses', () => {
+  const st = C.buildState(C.exampleVisitSeed({ visitDate: '2026-12-22' }).fields.map((f, i) =>
+    Object.assign({ kind: 'set', seq: i + 1, record_id: 'r' + i, ts: 't' }, f)));
+  const tables = C.exportTables(st, { visit_id: 'VTEST', example: true });
+  const spacing = tables.long.find(r => r.field_key === 'ref.r1_r2_spacing_ft');
+  assert.ok(spacing);
+  assert.match(String(spacing.display || spacing.value), /25(\.0)? ft \(7\.62 m\)/);
+  const rhoRow = tables.long.find(r => r.field_key === 'gnd.wenner.A.10.rho');
+  assert.ok(rhoRow, 'Wenner apparent resistivity should export');
+  assert.match(String(rhoRow.display || rhoRow.value), /\u03a9\u00b7ft|\u03a9.ft/);
+  assert.match(String(rhoRow.display || rhoRow.value), /\(.*\u03a9\u00b7m\)|\(.*\u03a9.m\)/);
+  const pack = C.exportDisplayMap(st);
+  assert.match(pack['ref.r1_r2_spacing_ft'], /ft \(.* m\)/);
 });
 
 if (!process.exitCode) console.log('\n' + passed + ' tests passed');
