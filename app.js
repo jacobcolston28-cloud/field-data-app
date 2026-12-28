@@ -53,10 +53,12 @@
     if (mapLink) {
       mapLink.setAttribute('aria-label', 'Open in Pool Heat Map');
       if (V) {
-        const hand = C.buildHeatmapHandoff(S(), Object.assign({}, V.meta, { label: siteVal('site_id') || V.meta.label }));
-        try { localStorage.setItem('fieldDataApp.heatmapHandoff', JSON.stringify(hand.snapshot)); } catch (e) { /* quota */ }
-        mapLink.href = hand.url;
+        const hand = persistCurrentHeatmapHandoff();
+        mapLink.href = hand ? hand.url : C.HEATMAP_HTML;
       } else mapLink.href = C.HEATMAP_HTML;
+    }
+    if (V) {
+      try { localStorage.setItem('fieldDataApp.lastScreen.' + V.meta.visit_id, r.screen + (r.a ? '/' + r.a : '') + (r.b ? '/' + r.b : '')); } catch (e) { /* quota */ }
     }
     $('#steps').innerHTML = V ? STEPS.map(s => '<button class="step' + (activeStep(r.screen) === s.id ? ' on' : '') + '" data-go="v/' + V.meta.visit_id + '/' + s.id + '">' + esc(s.label) + '</button>').join('') : '';
     $('#steps').hidden = !V || r.screen === 'pt';
@@ -79,6 +81,34 @@
     const records = await D.visitRecords(id);
     V = { meta, records, state: C.buildState(records) };
     if (C.needsExampleFill(meta, V.state)) await applyExampleSeed();
+    persistCurrentHeatmapHandoff();
+  }
+  function visitMetaForHandoff() {
+    return Object.assign({}, V.meta, { label: siteVal('site_id') || V.meta.label });
+  }
+  function persistCurrentHeatmapHandoff() {
+    if (!V) return null;
+    return C.persistHeatmapHandoff(localStorage, S(), visitMetaForHandoff());
+  }
+  async function remainingVisitHandoffs() {
+    const vs = await D.listVisits();
+    const remaining = [];
+    for (const meta of vs) {
+      const records = await D.visitRecords(meta.visit_id);
+      remaining.push({
+        meta,
+        state: C.buildState(records),
+        updatedAt: records.length ? records[records.length - 1].ts : meta.created,
+      });
+    }
+    return remaining;
+  }
+  async function refreshHeatmapHandoffAfterDelete(deletedId) {
+    const current = C.readHeatmapHandoff(localStorage);
+    const remaining = await remainingVisitHandoffs();
+    if (!remaining.length || (current && current.visitId === deletedId) || (current && current.params && current.params.visit === deletedId)) {
+      C.persistHeatmapHandoff(localStorage, null, null, remaining);
+    }
   }
   async function rec(fields) {
     const r = await D.append(V.meta.visit_id, fields);
@@ -87,6 +117,7 @@
     lastSaved = r.ts;
     updateSaved();
     if (fields.field === 'site.site_id') { V.meta.label = fields.value; await D.putVisit(V.meta); }
+    persistCurrentHeatmapHandoff();
     return r;
   }
   function updateSaved() {
@@ -195,9 +226,14 @@
   function openHeatmap(withVisit) {
     let url = C.HEATMAP_HTML;
     if (withVisit && V) {
-      const hand = C.buildHeatmapHandoff(S(), Object.assign({}, V.meta, { label: siteVal('site_id') || V.meta.label }));
-      try { localStorage.setItem('fieldDataApp.heatmapHandoff', JSON.stringify(hand.snapshot)); } catch (e) { /* quota */ }
-      url = hand.url;
+      const hand = persistCurrentHeatmapHandoff();
+      url = hand ? hand.url : C.HEATMAP_HTML;
+    } else {
+      const stored = C.readHeatmapHandoff(localStorage);
+      if (stored && stored.params) {
+        const qs = Object.keys(stored.params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(stored.params[k])).join('&');
+        url = C.HEATMAP_HTML + (qs ? '?' + qs : '');
+      }
     }
     window.open(url, '_blank', 'noopener');
   }
@@ -896,6 +932,7 @@
     } catch (e) { /* session cleanup is best effort */ }
     if (V && V.meta.visit_id === id) { V = null; lastSaved = null; go(''); }
     else await render();
+    await refreshHeatmapHandoffAfterDelete(id);
     toast('Visit deleted');
   }
   async function setGear(id, v) {
@@ -1051,9 +1088,29 @@
   window.addEventListener('hashchange', () => { flushText(); render(); });
 
   // ---------- start ----------
+  async function openDeepLinkedVisit() {
+    const deep = C.parseVisitDeepLink(location.search, location.hash);
+    if (!deep) return false;
+    const visits = await D.listVisits();
+    const match = C.resolveVisitDeepLink(deep, visits);
+    if (!match) return false;
+    let screen = 'review';
+    try {
+      const saved = localStorage.getItem('fieldDataApp.lastScreen.' + match.visit_id);
+      if (saved) screen = saved;
+    } catch (e) { /* storage unavailable */ }
+    const routeNow = sessionStorage.getItem('fd_route') || '';
+    if (routeNow.indexOf('/' + match.visit_id + '/') >= 0) {
+      location.hash = routeNow;
+    } else {
+      location.hash = '#/v/' + match.visit_id + '/' + screen;
+    }
+    return true;
+  }
   window.addEventListener('load', async () => {
     if ('serviceWorker' in navigator) { try { await navigator.serviceWorker.register('sw.js'); } catch (e) { } }
-    if (!location.hash && sessionStorage.getItem('fd_route')) location.replace(sessionStorage.getItem('fd_route'));
+    const opened = await openDeepLinkedVisit();
+    if (!opened && !location.hash && sessionStorage.getItem('fd_route')) location.replace(sessionStorage.getItem('fd_route'));
     $('#ver').textContent = 'DRAFT \u00b7 app ' + C.APP_VERSION;
     render();
   });

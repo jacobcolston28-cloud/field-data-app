@@ -7,11 +7,12 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.5-draft';
+  const APP_VERSION = '0.1.6-draft';
   const SCHEMA_VERSION = 1;
   const CALC_VERSION = 'calc-0.1.5-draft';
   const FIELD_GUIDE_PDF = 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf';
   const HEATMAP_HTML = 'docs/pool-heatmap.html';
+  const HEATMAP_HANDOFF_KEY = 'fieldDataApp.heatmapHandoff';
 
   // Shunt box taps, highest first (the order they are read at a point).
   const TAPS = [
@@ -1075,13 +1076,78 @@
     if (cont.length) putParam(params, 'cont_max_ohm', Math.max.apply(null, cont));
 
     const qs = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
-    const snapshot = { saved_at: isoLocal(), params: Object.assign({}, params) };
+    const now = isoLocal();
+    const visitId = String(meta.visit_id || '');
+    const snapshot = {
+      saved_at: now,
+      updatedAt: now,
+      visitId: visitId,
+      params: Object.assign({}, params),
+    };
     return { params, snapshot, url: HEATMAP_HTML + '?' + qs };
   }
   function buildHeatmapUrl(visit) {
     const state = visit && visit.state ? visit.state : visit;
     const meta = visit && visit.meta ? visit.meta : {};
     return buildHeatmapHandoff(state, meta).url;
+  }
+  function heatmapDeepLinkId(state, meta) {
+    meta = meta || {};
+    const site = String(fieldText(state || buildState([]), 'site.site_id') || meta.label || '');
+    if (site) return site;
+    return String(meta.visit_id || '');
+  }
+  function heatmapVisitBackHref(visitId) {
+    if (!visitId) return '../index.html';
+    return '../index.html?visit=' + encodeURIComponent(String(visitId));
+  }
+  function parseVisitDeepLink(search, hash) {
+    try {
+      const q = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+      const fromQuery = q.get('visit');
+      if (fromQuery) return fromQuery;
+    } catch (e) { /* ignore malformed query */ }
+    const h = String(hash || '');
+    const m = /(?:^#\/?|[?#&])visit=([^&]+)/.exec(h);
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+  }
+  function resolveVisitDeepLink(id, visits) {
+    if (!id || !visits || !visits.length) return null;
+    const want = String(id);
+    return visits.find(v => v && v.visit_id === want) || visits.find(v => v && v.label === want) || null;
+  }
+  function visitFilledForHeatmap(state, meta) {
+    const params = buildHeatmapHandoff(state, meta).params;
+    return Object.keys(params).some(k => k !== 'from' && k !== 'example' && k !== 'visit');
+  }
+  function readHeatmapHandoff(storage) {
+    if (!storage || typeof storage.getItem !== 'function') return null;
+    try { return JSON.parse(storage.getItem(HEATMAP_HANDOFF_KEY) || 'null'); }
+    catch (e) { return null; }
+  }
+  function writeHeatmapHandoff(storage, snapshot) {
+    if (!storage) return;
+    try {
+      if (!snapshot) storage.removeItem(HEATMAP_HANDOFF_KEY);
+      else storage.setItem(HEATMAP_HANDOFF_KEY, JSON.stringify(snapshot));
+    } catch (e) { /* quota */ }
+  }
+  function nextHeatmapHandoff(visits, deletedId) {
+    const filled = (visits || []).filter(v => v && v.meta && v.meta.visit_id !== deletedId && visitFilledForHeatmap(v.state, v.meta));
+    filled.sort((a, b) => String(b.updatedAt || b.meta.created || '').localeCompare(String(a.updatedAt || a.meta.created || '')));
+    if (!filled.length) return null;
+    return buildHeatmapHandoff(filled[0].state, Object.assign({}, filled[0].meta, { label: filled[0].meta.label })).snapshot;
+  }
+  function persistHeatmapHandoff(storage, state, meta, remaining) {
+    if (state && meta) {
+      const hand = buildHeatmapHandoff(state, meta);
+      writeHeatmapHandoff(storage, hand.snapshot);
+      return hand;
+    }
+    const next = nextHeatmapHandoff(remaining || []);
+    writeHeatmapHandoff(storage, next);
+    return next ? { snapshot: next, params: next.params } : null;
   }
   function visitCompleteness(state) {
     const notes = [];
@@ -1128,5 +1194,7 @@
     pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, exportDisplayMap, expectedKeys, fmtV, fmtFt, fmtIn, fmtRho, parseKey, round,
     shuntModel, tapsFor, rotaryPosFor, probeDiffPct, wennerRho, wennerStakeMaxIn, wennerRows,
     isHighZShell, shuntSagPct, poolTargetFlags, poolShellGuidance, remoteRodCheck, isolatorResults,
-    exampleVisitSeed, needsExampleFill, visitCompleteness, buildHeatmapHandoff, buildHeatmapUrl };
+    exampleVisitSeed, needsExampleFill, visitCompleteness, buildHeatmapHandoff, buildHeatmapUrl,
+    HEATMAP_HANDOFF_KEY, heatmapDeepLinkId, heatmapVisitBackHref, parseVisitDeepLink, resolveVisitDeepLink,
+    visitFilledForHeatmap, readHeatmapHandoff, writeHeatmapHandoff, nextHeatmapHandoff, persistHeatmapHandoff };
 });
