@@ -10,9 +10,13 @@
   :root{--ink:#1b2430;--muted:#5b6675;--line:#d5dbe3;--bg:#eef1f5;--accent:#1f4e79;--ok:#1e7d46;--warn:#b26a00;--bad:#b3261e;}
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Arial,Helvetica,sans-serif;font-size:13px}
-  header{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:#16324f;color:#fff}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 16px;background:#16324f;color:#fff}
+  header > div:first-child{min-width:0;flex:1}
   header h1{font-size:18px;margin:0;font-weight:650}
   header .sub{font-size:12px;color:#cfdbe8;margin-top:2px}
+  header .hactions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:none}
+  #heatmapBackLink{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 10px;border:1px solid #cfdbe8;border-radius:4px;color:#fff;text-decoration:none;font-weight:700;font-size:12.5px;white-space:nowrap;background:#1f4e79}
+  #heatmapBackLink:hover,#heatmapBackLink:focus{background:#2b6496}
   .draft{background:#f2b705;color:#1b2430;font-weight:700;padding:5px 10px;border-radius:4px;font-size:12.5px;white-space:nowrap}
   main{display:grid;grid-template-columns:318px 1fr;gap:10px;padding:10px}
   .panel{background:#fff;border:1px solid var(--line);border-radius:6px}
@@ -76,6 +80,8 @@
     .v4kpis{grid-template-columns:repeat(2,1fr)}
     .probe{min-width:0;margin-left:0}
     header{flex-wrap:wrap;gap:6px}
+    header .hactions{width:100%}
+    #heatmapBackLink{width:100%;order:-1}
   }
 
   .v4scale{display:none;margin-top:8px;font-size:15px;line-height:1.35;color:#243044;font-weight:600}
@@ -92,7 +98,10 @@
     <h1>Georgia Piedmont Pool Bonding &mdash; Animated Heat Map & Scenario App</h1>
     <div class="sub">Interactive scenario viewer driven by solved 3D finite-element pool models and a multi-lot suburban neighborhood neutral-to-earth voltage (NEV) model &middot; 37 &times; 22 ft (11.3 &times; 6.7 m) pool</div>
   </div>
-  <div class="draft">DRAFT &mdash; Rev 14 / App v6.1</div>
+  <div class="hactions">
+    <a id="heatmapBackLink" href="../index.html">← Field Data App</a>
+    <div class="draft">DRAFT &mdash; Rev 14 / App v6.1</div>
+  </div>
 </header>
 
 <nav class="tabs" aria-label="Heat map sections">
@@ -2191,17 +2200,56 @@ function v6Panels(){
 </script>
 <script>
 (function(){
+  const HANDOFF_KEY = "fieldDataApp.heatmapHandoff";
+  let appliedStamp = "";
+  let appliedVisit = "";
+  let usingDefaults = false;
   function finite(v){ const n = Number(v); return (v !== null && v !== undefined && v !== "" && isFinite(n)) ? n : null; }
-  function readHandoff(){
+  function readStored(){
+    try { return JSON.parse(localStorage.getItem(HANDOFF_KEY) || "null"); } catch(e) { return null; }
+  }
+  function urlParams(){
     const q = new URLSearchParams(location.search);
-    if(q.get("from") !== "visit" && !q.get("visit") && !q.get("nev")) return null;
-    let snap = null;
-    try { snap = JSON.parse(localStorage.getItem("fieldDataApp.heatmapHandoff") || "null"); } catch(e) { snap = null; }
     const out = {};
-    if(q.get("from") === "visit" && snap && snap.params) Object.keys(snap.params).forEach(k => { out[k] = snap.params[k]; });
     q.forEach((v,k) => { if(v !== "" && v !== "undefined" && v !== "NaN") out[k] = v; });
-    if(!out.visit && finite(out.nev) === null && !out.shell) return null;
     return out;
+  }
+  function hasUrlVisit(q){
+    return q.from === "visit" || !!q.visit || finite(q.nev) !== null;
+  }
+  function stampOf(snap){
+    if(!snap) return "";
+    return String(snap.updatedAt || snap.saved_at || "");
+  }
+  function visitKey(h, snap){
+    return String((snap && snap.visitId) || (h && (h.visitId || h.visit)) || "");
+  }
+  function deepLinkId(h, snap){
+    if(h && h.visit) return h.visit;
+    if(snap && snap.params && snap.params.visit) return snap.params.visit;
+    if(snap && snap.visitId) return snap.visitId;
+    if(h && h.visitId) return h.visitId;
+    return "";
+  }
+  function backHref(id){
+    if(!id) return "../index.html";
+    return "../index.html?visit=" + encodeURIComponent(id);
+  }
+  function mergeHandoff(){
+    const q = urlParams();
+    const snap = readStored();
+    const urlHas = hasUrlVisit(q);
+    const storedNewer = !!(snap && snap.params && (!urlHas || !appliedStamp || stampOf(snap) > appliedStamp || (q.visit && snap.params.visit && snap.params.visit !== q.visit && stampOf(snap))));
+    const out = {};
+    if(urlHas) Object.keys(q).forEach(k => { out[k] = q[k]; });
+    if(snap && snap.params && (!urlHas || storedNewer || (snap.params.visit && q.visit && snap.params.visit === q.visit && stampOf(snap) >= (q.updatedAt || "")))){
+      Object.keys(snap.params).forEach(k => { out[k] = snap.params[k]; });
+    }
+    if(snap && snap.visitId) out.visitId = snap.visitId;
+    if(snap && stampOf(snap)) out.updatedAt = stampOf(snap);
+    if(!out.visit && finite(out.nev) === null && !out.shell && !(snap && snap.params)) return null;
+    if(!out.visit && finite(out.nev) === null && !out.shell) return null;
+    return { params: out, snap: snap };
   }
   function checkRadio(name, value){
     const el = document.querySelector('input[name="'+name+'"][value="'+value+'"]');
@@ -2212,14 +2260,14 @@ function v6Panels(){
     if(h.bond) checkRadio("bond", h.bond);
     if(h.deck) checkRadio("deck", h.deck);
     if(h.water) checkRadio("water", h.water);
-    if(h.rail === "1"){ const rail = document.getElementById("rail"); if(rail) rail.checked = true; }
+    const rail = document.getElementById("rail");
+    if(rail) rail.checked = h.rail === "1";
     if(h.season){ const season = document.getElementById("season"); if(season) season.value = h.season; }
     const nev = finite(h.nev);
     if(nev !== null){
       const bases = {ISO:3.12, H180:5.88, S1:2.17, S2:5.08, S4:0.26, S5:2.75};
       let best = "ISO", bestD = Infinity;
       Object.keys(bases).forEach(k => { const d = Math.abs(nev - bases[k]); if(d < bestD){ bestD = d; best = k; } });
-      // Prefer a scenario at or below the measured NEV, then add Extra NEV for the remainder.
       let pick = best, pickV = bases[best];
       Object.keys(bases).forEach(k => { if(bases[k] <= nev + 0.001 && (pickV > nev || bases[k] > pickV)){ pick = k; pickV = bases[k]; } });
       checkRadio("scn", pick);
@@ -2243,13 +2291,55 @@ function v6Panels(){
     if(h.shell === "P" || h.shell === "F") setV4("v4shell", "P");
     else if(h.shell === "G" || h.shell === "S") setV4("v4shell", "G");
     if(h.mit) setV4("v4mit", h.mit);
+    if(typeof drawV4 === "function"){ try { drawV4(); } catch (e) { /* canvases may still be initializing */ } }
+  }
+  function restoreModeledDefaults(){
+    const pool = document.querySelector('input[name=pool][value=G]'); if(pool) pool.checked = true;
+    const bond = document.querySelector('input[name=bond][value=ring]'); if(bond) bond.checked = true;
+    if(typeof lastBond !== "undefined") lastBond = "ring";
+    const deck = document.querySelector('input[name=deck][value=paver]'); if(deck) deck.checked = true;
+    const water = document.querySelector('input[name=water][value=fresh]'); if(water) water.checked = true;
+    const scn = document.querySelector('input[name=scn][value=ISO]'); if(scn) scn.checked = true;
+    const rail = document.getElementById("rail"); if(rail) rail.checked = false;
+    const season = document.getElementById("season"); if(season) season.value = "typ";
+    const nb = document.getElementById("nb"); if(nb) nb.value = 28;
+    const ref = document.getElementById("ref"); if(ref) ref.value = 98;
+    const custKind = document.getElementById("custKind"); if(custKind) custKind.value = "nev";
+    const cust = document.getElementById("cust"); if(cust) cust.value = 0;
+    const soil = document.querySelector('input[name="v4soil"][value="DryBase"]'); if(soil){ soil.checked = true; soil.dispatchEvent(new Event("change", {bubbles:true})); }
+    const shell = document.querySelector('input[name="v4shell"][value="P"]'); if(shell){ shell.checked = true; shell.dispatchEvent(new Event("change", {bubbles:true})); }
+    const mit = document.querySelector('input[name="v4mit"][value="M0_RingBaseline"]'); if(mit){ mit.checked = true; mit.dispatchEvent(new Event("change", {bubbles:true})); }
+    if(typeof readInputs === "function") readInputs();
+    if(typeof refresh === "function") refresh();
+    if(typeof drawV4 === "function"){ try { drawV4(); } catch (e) { } }
   }
   function fmtV(v){ const n = finite(v); return n === null ? "" : n.toFixed(2) + " V"; }
-  function banner(h){
-    const el = document.createElement("div");
-    el.id = "visitBanner";
-    el.setAttribute("role", "status");
-    el.style.cssText = "margin:8px 10px 0;padding:8px 10px;background:#fff;border:1px solid #d5dbe3;border-left:5px solid #1f4e79;border-radius:6px;font-size:12.5px;line-height:1.4";
+  function updateBackLink(h, snap){
+    const a = document.getElementById("heatmapBackLink");
+    if(!a) return;
+    const id = deepLinkId(h, snap);
+    if(id){
+      a.href = backHref(id);
+      a.textContent = "← Back to Site Visit";
+      a.title = id;
+      a.setAttribute("aria-label", "Back to Site Visit " + id);
+    } else {
+      a.href = "../index.html";
+      a.textContent = "← Field Data App";
+      a.title = "Field Data App";
+      a.setAttribute("aria-label", "Field Data App");
+    }
+  }
+  function banner(h, snap){
+    let el = document.getElementById("visitBanner");
+    if(!el){
+      el = document.createElement("div");
+      el.id = "visitBanner";
+      el.setAttribute("role", "status");
+      el.style.cssText = "margin:8px 10px 0;padding:8px 10px;background:#fff;border:1px solid #d5dbe3;border-left:5px solid #1f4e79;border-radius:6px;font-size:12.5px;line-height:1.4";
+      const header = document.querySelector("header");
+      header.parentNode.insertBefore(el, header.nextSibling);
+    }
     const bits = [];
     bits.push("<b>Site Visit Data Loaded</b> · " + (h.visit || "visit") + (h.example === "1" ? ' <span style="background:#f2b705;color:#1b2430;font-weight:700;padding:1px 6px;border-radius:3px">EXAMPLE / MODELED DATA</span>' : ""));
     if(finite(h.v_water_20k) !== null) bits.push("20 kΩ water-to-remote NEV " + fmtV(h.v_water_20k));
@@ -2259,18 +2349,44 @@ function v6Panels(){
     if(finite(h.r1_v) !== null || finite(h.r2_v) !== null) bits.push("R1 " + (fmtV(h.r1_v) || "—") + " · R2 " + (fmtV(h.r2_v) || "—") + (finite(h.r_diff_pct) !== null ? " · Δ " + Number(h.r_diff_pct).toFixed(2) + "%" : "") + (h.r_tied === "1" ? " · tied" : ""));
     if(finite(h.soil_ohm_ft) !== null) bits.push("Wenner soil " + Number(h.soil_ohm_ft).toFixed(0) + " Ω·ft (" + Number(h.soil_ohm_m).toFixed(0) + " Ω·m)" + (h.soil_class ? " · " + h.soil_class : ""));
     if(finite(h.clamp_min_ohm) !== null) bits.push("6417 clamp " + Number(h.clamp_min_ohm).toFixed(2) + "–" + Number(h.clamp_max_ohm).toFixed(2) + " Ω" + (finite(h.cont_max_ohm) !== null ? " · continuity max " + Number(h.cont_max_ohm).toFixed(2) + " Ω" : ""));
-    el.innerHTML = bits.join("<br>") + '<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><a href="../index.html">← Back to Field Data App</a><button type="button" id="visitBannerClose" style="margin-left:auto">Dismiss</button></div>';
-    const header = document.querySelector("header");
-    header.parentNode.insertBefore(el, header.nextSibling);
+    const href = backHref(deepLinkId(h, snap));
+    el.innerHTML = bits.join("<br>") + '<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><a id="visitBannerBack" href="' + href + '">← Back to Site Visit</a><button type="button" id="visitUseDefaults">Use Modeled Defaults</button><button type="button" id="visitBannerClose" style="margin-left:auto">Dismiss</button></div>';
     document.getElementById("visitBannerClose").onclick = () => el.remove();
+    document.getElementById("visitUseDefaults").onclick = () => {
+      usingDefaults = true;
+      restoreModeledDefaults();
+      el.remove();
+    };
   }
-  const hand = readHandoff();
-  if(!hand) return;
+  function applyLatest(force){
+    const merged = mergeHandoff();
+    const snap = merged && merged.snap;
+    const h = merged && merged.params;
+    updateBackLink(h, snap);
+    if(!h) return;
+    const stamp = stampOf(snap) || h.updatedAt || "";
+    const visit = visitKey(h, snap);
+    if(!force && usingDefaults && stamp === appliedStamp && visit === appliedVisit) return;
+    if(!force && stamp && stamp === appliedStamp && visit === appliedVisit && document.getElementById("visitBanner")) return;
+    usingDefaults = false;
+    try { applyHandoff(h); } catch (e) { console.error(e); }
+    banner(h, snap);
+    appliedStamp = stamp;
+    appliedVisit = visit;
+    updateBackLink(h, snap);
+  }
+  function watchLive(){
+    window.addEventListener("storage", e => { if(!e || e.key === HANDOFF_KEY || e.key === null) applyLatest(true); });
+    window.addEventListener("pageshow", () => applyLatest(false));
+    window.addEventListener("focus", () => applyLatest(false));
+    document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") applyLatest(false); });
+  }
   const go = () => {
     if(typeof readInputs !== "function"){ setTimeout(go, 80); return; }
-    try { applyHandoff(hand); } catch (e) { console.error(e); }
-    banner(hand);
+    applyLatest(true);
+    watchLive();
   };
+  updateBackLink(null, readStored());
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
   else go();
 })();

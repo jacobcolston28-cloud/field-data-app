@@ -1,6 +1,8 @@
 /* Node tests for Pool Heat Map visit handoff. Run: node tests/heatmap-handoff.test.js */
 'use strict';
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const C = require('../core.js');
 
 let passed = 0;
@@ -14,22 +16,32 @@ function exampleState() {
   return C.buildState(seed.fields.map((f, i) => Object.assign({ kind: 'set', seq: i + 1, record_id: 'r' + i, ts: 't' }, f)));
 }
 
-function assertClean(obj, path) {
+function assertClean(obj, pathName) {
   if (obj === null || obj === undefined) return;
   if (typeof obj === 'number') {
-    assert.ok(isFinite(obj), path + ' is not finite: ' + obj);
+    assert.ok(isFinite(obj), pathName + ' is not finite: ' + obj);
     return;
   }
   if (typeof obj !== 'object') {
-    assert.notStrictEqual(String(obj), 'NaN', path);
-    assert.notStrictEqual(String(obj), 'undefined', path);
+    assert.notStrictEqual(String(obj), 'NaN', pathName);
+    assert.notStrictEqual(String(obj), 'undefined', pathName);
     return;
   }
-  for (const k of Object.keys(obj)) assertClean(obj[k], path + '.' + k);
+  for (const k of Object.keys(obj)) assertClean(obj[k], pathName + '.' + k);
 }
 
-test('app version is 0.1.5-draft and heatmap path is set', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.5-draft');
+function memoryStorage(seed) {
+  const data = Object.assign({}, seed || {});
+  return {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+    setItem(k, v) { data[k] = String(v); },
+    removeItem(k) { delete data[k]; },
+    _data: data,
+  };
+}
+
+test('app version is 0.1.6-draft and heatmap path is set', () => {
+  assert.strictEqual(C.APP_VERSION, '0.1.6-draft');
   assert.strictEqual(C.HEATMAP_HTML, 'docs/pool-heatmap.html');
 });
 
@@ -83,6 +95,101 @@ test('blank or partial visit omits missing fields and never emits NaN or undefin
   assert.ok(!('v_water_20k' in p.params));
   assertClean(p.params, 'partial');
   assert.ok(!/NaN|undefined/.test(p.url));
+});
+
+test('handoff snapshot stores visitId and updatedAt for live heatmap sync', () => {
+  const hand = C.buildHeatmapHandoff(exampleState(), { visit_id: 'VEXAMPLE', example: true, label: 'EXAMPLE-POOL-01' });
+  assert.strictEqual(hand.snapshot.visitId, 'VEXAMPLE');
+  assert.ok(hand.snapshot.updatedAt, 'updatedAt timestamp is required');
+  assert.ok(!isNaN(Date.parse(hand.snapshot.updatedAt)), 'updatedAt must parse as a date');
+  assert.strictEqual(hand.snapshot.params.visit, 'EXAMPLE-POOL-01');
+});
+
+test('saving a visit writes fieldDataApp.heatmapHandoff and editing updates the payload', () => {
+  assert.strictEqual(typeof C.persistHeatmapHandoff, 'function');
+  const store = memoryStorage();
+  const first = C.persistHeatmapHandoff(store, exampleState(), { visit_id: 'VEXAMPLE', example: true, label: 'EXAMPLE-POOL-01' });
+  const saved = JSON.parse(store.getItem('fieldDataApp.heatmapHandoff'));
+  assert.strictEqual(saved.visitId, 'VEXAMPLE');
+  assert.ok(saved.updatedAt);
+  assert.ok(Math.abs(Number(saved.params.v_water_20k) - 2.70) < 0.001);
+  const edited = C.buildState(C.exampleVisitSeed({ visitDate: '2026-12-22' }).fields.map((f, i) => Object.assign({ kind: 'set', seq: i + 1, record_id: 'r' + i, ts: 't' }, f)).concat([
+    { kind: 'set', field: 'pt.L1.1.T20k.vsh_v', value: 3.15, unit: 'V', seq: 999, record_id: 'edit', ts: 't2' },
+  ]));
+  const second = C.persistHeatmapHandoff(store, edited, { visit_id: 'VEXAMPLE', example: true, label: 'EXAMPLE-POOL-01' });
+  const next = JSON.parse(store.getItem('fieldDataApp.heatmapHandoff'));
+  assert.ok(Date.parse(next.updatedAt) >= Date.parse(saved.updatedAt));
+  assert.notStrictEqual(next.updatedAt, '');
+  assert.ok(second.snapshot.updatedAt);
+  assert.ok(first.snapshot.updatedAt);
+});
+
+test('deleting the handoff visit falls back to the latest remaining filled-in visit or clears storage', () => {
+  assert.strictEqual(typeof C.nextHeatmapHandoff, 'function');
+  const older = {
+    meta: { visit_id: 'VOLD', example: false, label: 'SITE-OLD', created: '2026-12-20T10:00:00.000-05:00' },
+    state: C.buildState([
+      { kind: 'set', field: 'site.site_id', value: 'SITE-OLD', seq: 1, record_id: 'a', ts: '2026-12-20T10:00:00.000-05:00' },
+      { kind: 'set', field: 'ref.v_r1_v', value: 1.10, unit: 'V', seq: 2, record_id: 'b', ts: '2026-12-20T10:05:00.000-05:00' },
+    ]),
+    updatedAt: '2026-12-20T10:05:00.000-05:00',
+  };
+  const newer = {
+    meta: { visit_id: 'VNEW', example: true, label: 'EXAMPLE-POOL-01', created: '2026-12-22T10:00:00.000-05:00' },
+    state: exampleState(),
+    updatedAt: '2026-12-22T12:00:00.000-05:00',
+  };
+  const blank = {
+    meta: { visit_id: 'VBLANK', example: false, label: '', created: '2026-12-23T10:00:00.000-05:00' },
+    state: C.buildState([]),
+    updatedAt: '2026-12-23T10:00:00.000-05:00',
+  };
+  const picked = C.nextHeatmapHandoff([older, newer, blank], 'VNEW');
+  assert.ok(picked);
+  assert.strictEqual(picked.visitId, 'VOLD');
+  assert.strictEqual(picked.params.visit, 'SITE-OLD');
+  const cleared = C.nextHeatmapHandoff([blank], 'VBLANK');
+  assert.strictEqual(cleared, null);
+  const store = memoryStorage({ 'fieldDataApp.heatmapHandoff': JSON.stringify({ visitId: 'VNEW', updatedAt: newer.updatedAt, params: { visit: 'EXAMPLE-POOL-01' } }) });
+  C.persistHeatmapHandoff(store, null, null, [older, blank]);
+  const after = JSON.parse(store.getItem('fieldDataApp.heatmapHandoff'));
+  assert.strictEqual(after.visitId, 'VOLD');
+  C.persistHeatmapHandoff(store, null, null, []);
+  assert.strictEqual(store.getItem('fieldDataApp.heatmapHandoff'), null);
+});
+
+test('deep-link ?visit= and #visit= resolve to the matching site visit', () => {
+  assert.strictEqual(typeof C.parseVisitDeepLink, 'function');
+  assert.strictEqual(C.parseVisitDeepLink('?visit=EXAMPLE-POOL-01', ''), 'EXAMPLE-POOL-01');
+  assert.strictEqual(C.parseVisitDeepLink('', '#visit=EXAMPLE-POOL-01'), 'EXAMPLE-POOL-01');
+  assert.strictEqual(C.parseVisitDeepLink('?visit=' + encodeURIComponent('SITE 02'), ''), 'SITE 02');
+  const visits = [
+    { visit_id: 'VEXAMPLE', label: 'EXAMPLE-POOL-01' },
+    { visit_id: 'VOTHER', label: 'SITE-02' },
+  ];
+  assert.strictEqual(C.resolveVisitDeepLink('EXAMPLE-POOL-01', visits).visit_id, 'VEXAMPLE');
+  assert.strictEqual(C.resolveVisitDeepLink('VOTHER', visits).visit_id, 'VOTHER');
+  assert.strictEqual(C.resolveVisitDeepLink('missing', visits), null);
+});
+
+test('heatmap back-link uses ../index.html?visit= from docs/pool-heatmap.html', () => {
+  assert.strictEqual(typeof C.heatmapVisitBackHref, 'function');
+  assert.strictEqual(C.heatmapVisitBackHref('EXAMPLE-POOL-01'), '../index.html?visit=EXAMPLE-POOL-01');
+  assert.strictEqual(C.heatmapVisitBackHref('SITE 02'), '../index.html?visit=SITE%2002');
+  assert.strictEqual(C.heatmapVisitBackHref(''), '../index.html');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'docs', 'pool-heatmap.html'), 'utf8');
+  assert.match(html, /id="heatmapBackLink"/);
+  assert.match(html, /\.\.\/index\.html/);
+  assert.ok(!/href="\.\/index\.html/.test(html), 'docs/pool-heatmap.html must not link to ./index.html');
+  assert.match(html, /Back to Site Visit/);
+  assert.match(html, /Use Modeled Defaults/);
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  assert.match(app, /persistHeatmapHandoff|fieldDataApp\.heatmapHandoff/);
+  assert.match(app, /parseVisitDeepLink|visit=/);
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  assert.match(sw, /fd-shell-0\.1\.6-draft-b1/);
+  assert.match(sw, /docs\/pool-heatmap\.html/);
+  assert.match(sw, /docs\/Pool_Shock_Site_Field_Testing_Guide\.pdf/);
 });
 
 if (!process.exitCode) console.log('\n' + passed + ' tests passed');
