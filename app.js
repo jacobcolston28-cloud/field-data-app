@@ -101,6 +101,7 @@
     if (kind === 'ft') return C.fmtFt(v);
     if (kind === 'in') return C.fmtIn(v);
     if (kind === 'ohm') return v + ' \u03a9';
+    if (kind === 'f') return v.toFixed(0) + ' \u00b0F (' + ((v - 32) * 5 / 9).toFixed(1) + ' \u00b0C)';
     if (kind === 'a') return v + ' A';
     if (kind === 'hz') return v + ' Hz';
     return String(f.value);
@@ -171,8 +172,14 @@
   SCREENS.home = function () {
     setTimeout(fillHome, 0);
     return '<h1>Field visits</h1><p class="why">Pool and stray-voltage field readings. Everything is saved on this phone as you type, and works with no signal.</p>' +
-      '<button class="btn primary big" data-act="new">+ New visit</button><button class="btn" data-act="newex">+ Practice visit (EXAMPLE data)</button><div id="vlist" class="list"></div><div id="storage" class="small"></div>';
+      '<button class="btn primary big" data-act="new">+ New visit</button><button class="btn" data-act="newex">+ Practice visit (EXAMPLE data)</button>' +
+      fieldGuideButtons() + '<div id="vlist" class="list"></div><div id="storage" class="small"></div>';
   };
+  function fieldGuideButtons() {
+    const href = C.FIELD_GUIDE_PDF;
+    return '<div class="guidebtns"><a class="btn" href="' + href + '" target="_blank" rel="noopener">Field Guide (PDF)</a>' +
+      '<a class="btn ghost" href="' + href + '" download="Pool_Shock_Site_Field_Testing_Guide.pdf">Download Field Guide</a></div>';
+  }
   async function fillHome() {
     await fillEmptyPracticeVisits();
     const vs = await D.listVisits();
@@ -205,6 +212,11 @@
       chips('site.construction_status', 'Construction (how known)', ['Observed', 'Documented', 'Inferred', 'Unknown']) +
       chips('site.condition', 'Deck condition for this visit', [{ v: 'wet', l: 'Wet' }, { v: 'dry', l: 'Dry' }]) +
       '<div class="fnote">Used for every point unless a point has its own wet or dry setting.</div>' +
+      chips('site.weather_go', 'Fair-weather go / no-go', [{ v: 'Y', l: 'Go — fair weather' }, { v: 'N', l: 'No-go' }]) +
+      numField('site.air_temp_f', 'Air temperature', 'f') +
+      chips('site.rain_lightning', 'Rain or lightning', [{ v: 'N', l: 'None' }, { v: 'Y', l: 'Rain or lightning' }]) +
+      numField('site.pool_length_ft', 'Pool length', 'ft') +
+      numField('site.pool_width_ft', 'Pool width', 'ft') +
       textField('site.code_edition', 'Code edition in force', { placeholder: 'e.g. NEC 2023' }) +
       textField('site.address', 'Address (optional, never used in file names)') +
       textField('notes.site', 'Site notes') +
@@ -268,6 +280,8 @@
     const q = C.remoteRodCheck(S());
     return '<h1>Remote-earth reference</h1>' + why('ref') + sectionBanner('ref') +
       numField('ref.gec_to_remote_ft', 'Distance GEC to remote earth', 'ft', { locked }) +
+      numField('ref.r1_ft', 'R1 distance from GEC', 'ft', { locked }) +
+      numField('ref.r2_ft', 'R2 distance from GEC', 'ft', { locked }) +
       numField('ref.ref_from_wall_ft', 'Reference electrode from pool wall', 'ft', { locked, note: rw.ok && rw.v < 10 ? 'Under 10 ft (3.05 m) from the pool wall (information only).' : '' }) +
       numField('ref.rod_depth_in', 'Rod depth', 'in', { locked }) +
       numField('ref.probe_r_ohm', 'Probe resistance to earth', 'ohm', { locked }) +
@@ -309,15 +323,16 @@
     const done = C.pointsWithData(S(), L);
     let h = '<h1>Location ' + esc(L) + '</h1>' + why('loc') +
       textField('loc.' + L + '.desc', 'Description', { placeholder: 'e.g. deep end, by ladder' }) +
-      chips('loc.' + L + '.kind', 'Touch-point type', [{ v: 'centerline', l: 'Centerline' }, { v: 'midspan', l: 'Mid-span deck touch' }]) +
+      chips('loc.' + L + '.kind', 'Touch-point type', [{ v: 'centerline', l: 'Centerline' }, { v: 'midspan', l: 'Mid-span deck touch' }, { v: 'water', l: 'Pool water' }, { v: 'handrail', l: 'Handrail' }, { v: 'ladder', l: 'Bonded ladder' }]) +
+      (val('loc.' + L + '.wet_t20k_v') ? '<div class="fnote">Wet 20 k\u03a9 check: ' + esc(C.fmtV(Number(val('loc.' + L + '.wet_t20k_v')))) + '</div>' : '') +
       (val('loc.' + L + '.kind') === 'midspan' ? '<div class="fnote">' + esc(C.MIDSPAN_NOTE) + '</div>' : '') +
       '<div class="tlabel">Centerline station presets</div><div class="chips">' + C.CENTERLINE_STATIONS_FT.map(s =>
         '<button class="chip' + (String(val('loc.' + L + '.station_ft')) === String(s) ? ' on' : '') + '" data-preset="loc.' + L + '.station_ft" data-v="' + s + '" data-unit="ft">' + s + ' ft<small> (' + (s * 0.3048).toFixed(2) + ' m)</small></button>').join('') + '</div>' +
       numField('loc.' + L + '.station_ft', 'Station along pool wall', 'ft') +
       numField('loc.' + L + '.gec_dist_ft', 'Distance from GEC', 'ft');
     if (sk) h += '<div class="banner skip"><div><b>Readings skipped here.</b> ' + esc(C.skipText(sk)) + '</div><button class="btn" data-unskip="pt.' + L + '">Measure anyway</button></div>';
-    else h += conditionChips(L, '', 'Deck condition at this location (optional)') + '<div class="tlabel">Deck distance from the pool wall</div><div class="chips dist">' + [1, 2, 3, 4, 5].map(d =>
-      '<button class="chip big' + (done.indexOf(String(d)) >= 0 ? ' on' : '') + '" data-go="' + vp('pt/' + L + '/' + d) + '">' + d + ' ft<small>(' + (d * 0.3048).toFixed(2) + ' m)</small></button>').join('') + '</div>' +
+    else h += conditionChips(L, '', 'Deck condition at this location (optional)') + '<div class="tlabel">Deck distance from the pool wall</div><div class="chips dist">' + Array.from(new Set(['1', '2', '3', '4', '5', '5.5', '8'].concat(done))).sort((a, b) => a - b).map(d =>
+      '<button class="chip big' + (done.indexOf(String(d)) >= 0 ? ' on' : '') + '" data-go="' + vp('pt/' + L + '/' + d) + '">' + d + ' ft<small>(' + (Number(d) * 0.3048).toFixed(2) + ' m)</small></button>').join('') + '</div>' +
       '<button class="btn ghost" data-skip="pt.' + L + '" data-skiplabel="all readings at ' + L + '">Skip this location</button>';
     h += photoStrip(L, '') + '<button class="btn" data-photo="' + L + '" data-dist="" data-reading="">\ud83d\udcf7 Location photo</button>' +
       textField('loc.' + L + '.notes', 'Location notes') + navBar(vp('locs'), '');
@@ -455,10 +470,17 @@
   };
   SCREENS.clamp = function () {
     const locked = !!skipOf('clamp');
-    return '<h1>Clamp loop (AEMC 6417)</h1>' + why('clamp') + sectionBanner('clamp') +
-      numField('clamp.loop_r_ohm', 'Loop resistance', 'ohm', { locked }) +
+    let h = '<h1>Clamp loop (AEMC 6417)</h1>' + why('clamp') + sectionBanner('clamp');
+    for (const c of C.CLAMP_CHECKS) {
+      const r = C.input(S(), 'clamp.' + c.id + '.r_ohm');
+      const pass = c.pass_below && r.ok ? (r.v < c.pass_below ? ' PASS (< ' + c.pass_below.toFixed(1) + ' \u03a9)' : ' over ' + c.pass_below.toFixed(1) + ' \u03a9') : '';
+      h += numField('clamp.' + c.id + '.r_ohm', c.label + ' resistance', 'ohm', { locked, note: pass });
+      if (c.current) h += numField('clamp.' + c.id + '.i_a', c.label + ' current', 'a', { locked });
+    }
+    h += numField('clamp.loop_r_ohm', 'Loop resistance', 'ohm', { locked }) +
       numField('clamp.current_a', 'Leakage current', 'a', { locked }) +
       textField('clamp.notes', 'Where clamped', { locked }) + navBar(vp('gnd'), vp('iso'));
+    return h;
   };
   SCREENS.iso = function () {
     const locked = !!skipOf('iso');
@@ -495,8 +517,10 @@
     const orphan = st.photos.filter(p => !p.reading_key && !p.location);
     const grp = {};
     skipped.forEach(r => { const g = r.skip_reason; (grp[g] = grp[g] || []).push(r); });
+    const done = C.visitCompleteness(st);
     let h = '<h1>Review before leaving</h1>' + why('review') +
-      '<p class="small">Field checks use calculation set ' + C.CALC_VERSION + ' (DRAFT). They warn only.</p>';
+      '<p class="small">Field checks use calculation set ' + C.CALC_VERSION + ' (DRAFT). They warn only.</p>' +
+      (done.ready ? '<div class="banner"><div><b>Export-ready.</b> Site, gear, taps, dual-probe reference, locations, Wenner, clamp, and isolator checks are filled.</div></div>' : '<div class="banner warnban"><div><b>Still open.</b> ' + esc(done.notes.join('; ')) + '</div></div>');
     h += '<h2>Skipped (' + skipped.length + ' fields)</h2>' + (Object.keys(grp).map(g => '<div class="ritem"><b>' + esc(g) + '</b><span>' + grp[g].length + (grp[g].length === 1 ? ' field: ' : ' fields: ') + esc(Array.from(new Set(grp[g].map(r => r.sheet))).join(', ')) + '</span></div>').join('') || '<p class="small">None.</p>');
     const item = (r, txt) => '<button class="ritem" data-go="' + vp('pt/' + r.point_id + '/' + r.distance_ft) + '"><b>' + esc(r.point_id + ' \u00b7 ' + r.distance_ft + ' ft \u00b7 ' + (C.TAPS.find(x => x.code === r.tap) || {}).label) + '</b><span>' + esc(txt) + '</span></button>';
     h += '<h2>Checks to look at (' + flagged.length + ')</h2>' + (flagged.map(r => item(r, r.check_flags)).join('') || '<p class="small">None.</p>');
@@ -655,7 +679,7 @@
       '<button class="btn ghost" data-act="sheetcancel">Close</button>');
   }
   function numSheet(key, kind, label) {
-    const unit = { ft: 'ft', in: 'in', ohm: '\u03a9', a: 'A', hz: 'Hz', ma: 'mA', volts: 'V', count: '' }[kind];
+    const unit = { ft: 'ft', in: 'in', ohm: '\u03a9', a: 'A', hz: 'Hz', ma: 'mA', volts: 'V', count: '', f: '\u00b0F' }[kind];
     openSheet('<div id="kp"></div>');
     kp = { key, kind, label, buf: '', unit: kind === 'volts' ? 'V' : unit, keys: null };
     const f = S().fields[key];
@@ -975,7 +999,7 @@
     else if (k === 'X') { closeSheet(true); kp = null; return; }
     else if (k === 'SKIP') { const key = kp.key, l = kp.label; kp = null; askSkip(key, l); return; }
     else if (k === 'NEXT') {
-      const key = kp.key, unit = { ft: 'ft', in: 'in', ohm: 'ohm', a: 'A', hz: 'Hz' }[kp.kind] || '', buf = kp.buf;
+      const key = kp.key, unit = { ft: 'ft', in: 'in', ohm: 'ohm', a: 'A', hz: 'Hz', f: 'F' }[kp.kind] || '', buf = kp.buf;
       closeSheet(true); kp = null;
       if (buf && isFinite(Number(buf))) await setValue(key, Number(buf), unit, {});
       render(); return;

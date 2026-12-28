@@ -16,8 +16,11 @@ function stateFrom(pairs) {
   }, p)));
 }
 
-test('app version is 0.1.3-draft', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.3-draft');
+test('app version is 0.1.4-draft', () => {
+  assert.strictEqual(C.APP_VERSION, '0.1.4-draft');
+});
+test('field guide PDF path is the offline docs hook', () => {
+  assert.strictEqual(C.FIELD_GUIDE_PDF, 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf');
 });
 
 test('pool shell catalog includes the four field wall types with modeled source ohms', () => {
@@ -294,7 +297,7 @@ test('practice visit seeds dual-probe, rotary shunt, Wenner, and mid-span exampl
       assert.ok(Number(m['gnd.wenner.' + line + '.' + a + '.r_ohm'].value) > 0, line + ' ' + a);
     }
   }
-  assert.ok(['centerline', 'midspan'].indexOf(m['loc.L1.kind'].value) >= 0);
+  assert.ok(m['loc.L1.kind'] && m['loc.L1.kind'].value);
   assert.ok(s.fields.some(f => f.field.indexOf('loc.') === 0 && f.field.endsWith('.kind') && f.value === 'midspan'));
   assert.strictEqual(m['equip.aemc4620.on_hand'].value, 'Y');
 });

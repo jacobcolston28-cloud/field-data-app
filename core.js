@@ -7,9 +7,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.3-draft';
+  const APP_VERSION = '0.1.4-draft';
   const SCHEMA_VERSION = 1;
-  const CALC_VERSION = 'calc-0.1.3-draft';
+  const CALC_VERSION = 'calc-0.1.4-draft';
+  const FIELD_GUIDE_PDF = 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf';
 
   // Shunt box taps, highest first (the order they are read at a point).
   const TAPS = [
@@ -68,7 +69,16 @@
     { id: 'ref_rod', label: 'Reference rod and leads', serial: false },
     { id: 'tape', label: 'Tape measure / wheel', serial: false },
     { id: 'aemc6417', label: 'AEMC 6417 clamp ground tester', serial: true },
-    { id: 'aemc4620', label: 'AEMC 4620 ground tester (optional)', serial: true },
+    { id: 'aemc4620', label: 'AEMC 6472 / 4620 ground tester', serial: true },
+    { id: 'rubber_mat', label: 'Insulated rubber mat', serial: false },
+    { id: 'dielectric_boots', label: 'Dielectric rubber boots (4)', serial: false },
+  ];
+  const CLAMP_CHECKS = [
+    { id: 'c1', label: 'C1 service GEC', current: true },
+    { id: 'c2', label: 'C2 pool equipment bond', current: false },
+    { id: 'c3', label: 'C3 neutral-to-bond continuity', current: false, pass_below: 1.0 },
+    { id: 'c4', label: 'C4 water / gas pipe bond', current: false },
+    { id: 'c5', label: 'C5 CATV shield bypass', current: true },
   ];
 
   // Sections: key prefix and the gear each one needs.
@@ -599,11 +609,13 @@
       'site.pool_shell', 'site.pool_bonding', 'site.deck_type', 'site.water_type',
       'site.visit_no', 'site.code_edition', 'pre.lead_zero_v', 'pre.noise_floor_v', 'pre.fuse_ok',
       'ref.gec_to_remote_ft', 'ref.ref_from_wall_ft', 'ref.rod_depth_in', 'ref.probe_r_ohm',
-      'ref.r1_r2_spacing_ft', 'ref.v_r1_v', 'ref.v_r2_v', 'ref.tied_together',
+      'site.weather_go', 'site.air_temp_f', 'site.rain_lightning', 'site.pool_length_ft', 'site.pool_width_ft',
+      'ref.r1_ft', 'ref.r2_ft', 'ref.r1_r2_spacing_ft', 'ref.v_r1_v', 'ref.v_r2_v', 'ref.tied_together',
       'ref.neighbor_spacing_ft', 'ref.lot_spacing_ft', 'ref.nearby_neighbor_rods',
       'equip.shunt_box.model',
       'gnd.method', 'gnd.spacing_ft', 'gnd.p_dist_ft', 'gnd.r_ohm', 'gnd.noise_v', 'gnd.freq_hz',
       'clamp.loop_r_ohm', 'clamp.current_a',
+      'clamp.c1.r_ohm', 'clamp.c1.i_a', 'clamp.c2.r_ohm', 'clamp.c3.r_ohm', 'clamp.c4.r_ohm', 'clamp.c5.r_ohm', 'clamp.c5.i_a',
       'iso.utility.status', 'iso.utility.v', 'iso.utility.i_ma', 'iso.utility.r_ohm', 'iso.utility.reason',
       'iso.coax.status', 'iso.coax.v', 'iso.coax.i_ma', 'iso.coax.r_ohm', 'iso.coax.reason',
       'iso.pipe.status', 'iso.pipe.v', 'iso.pipe.i_ma', 'iso.pipe.r_ohm', 'iso.pipe.reason',
@@ -803,9 +815,14 @@
     add('site.pool_bonding', 'ring8');
     add('site.deck_type', 'concrete');
     add('site.water_type', 'salt');
-    add('site.condition', 'wet');
+    add('site.condition', 'dry');
+    add('site.weather_go', 'Y');
+    add('site.air_temp_f', 78, 'F');
+    add('site.rain_lightning', 'N');
+    add('site.pool_length_ft', 37, 'ft');
+    add('site.pool_width_ft', 22, 'ft');
     add('site.code_edition', 'NEC 2023 (EXAMPLE)');
-    add('notes.site', 'EXAMPLE DATA — practice visit only. Not a real site. These pool and stray-voltage readings are invented for training. EXAMPLE pool is a polymer-wall vinyl liner with a #8 AWG Cu ring, concrete deck, and salt water.');
+    add('notes.site', 'EXAMPLE / MODELED DATA — practice visit only. Not a real site. Anonymized Georgia Piedmont 3D FEM walkthrough: true remote NEV F0 = 3.123 V, polymer-wall vinyl pool with a #8 AWG single-ring baseline, 37 × 22 ft (11.28 × 6.71 m). Fair weather, dry deck, 78 °F (25.6 °C), no rain or lightning. Tabs: Site conditions, Gear, rotary Taps, dual-probe Reference, Locations/Points, Wenner 4620, 6417 clamp checks, Isolator/CATV, Review, Export.');
 
     const gear = [
       ['fluke87v', 'Y', 'EXAMPLE-87V-001', '2027-06-30'],
@@ -816,99 +833,143 @@
       ['tape', 'Y'],
       ['aemc6417', 'Y', 'EXAMPLE-6417-001', '2027-06-30'],
       ['aemc4620', 'Y', 'EXAMPLE-4620-001', '2027-06-30'],
+      ['rubber_mat', 'Y'],
+      ['dielectric_boots', 'Y'],
     ];
     add('equip.shunt_box.model', 'rotary');
     for (const g of gear) {
       add('equip.' + g[0] + '.on_hand', g[1]);
       if (g[2]) { add('equip.' + g[0] + '.serial', g[2]); add('equip.' + g[0] + '.cal_due', g[3]); }
     }
+    add('equip.notes', 'EXAMPLE — insulated rubber mat and 4 dielectric rubber boots on hand. Serials are EXAMPLE labels only.');
     add('pre.lead_zero_v', 0.0002, 'V', { meter: 'Fluke 87V', range: 'mV', entered: '0.2 mV' });
     add('pre.noise_floor_v', 0.0018, 'V', { meter: 'Fluke 87V', range: 'mV', entered: '1.8 mV' });
     add('pre.fuse_ok', 'Y');
 
-    const tapR = { T20k: 19980, T10k: 10040, T3k: 3012, T2k: 2008, T1k: 998, T500: 502, T200: 199.4 };
+    const tapR = { T20k: 20010, T10k: 9990, T3k: 3004, T2k: 2002, T1k: 1001, T500: 499.8, T200: 200.4 };
     for (const t of tapsFor({ fields: { 'equip.shunt_box.model': { value: 'rotary' } } })) add('tap.' + t.code + '.r_meas_ohm', tapR[t.code], 'ohm');
-    add('tap.T300.r_meas_ohm', 301.2, 'ohm');
+    add('tap.T300.r_meas_ohm', 300.2, 'ohm');
 
-    add('ref.gec_to_remote_ft', 98, 'ft');
+    add('ref.gec_to_remote_ft', 100, 'ft');
+    add('ref.r1_ft', 100, 'ft');
+    add('ref.r2_ft', 125, 'ft');
     add('ref.ref_from_wall_ft', 28, 'ft');
     add('ref.rod_depth_in', 18, 'in');
     add('ref.probe_r_ohm', 46.2, 'ohm');
     add('ref.r1_r2_spacing_ft', 25, 'ft');
-    add('ref.v_r1_v', 1.200, 'V', { meter: 'Fluke 87V', range: '6V', entered: '1.200 V' });
-    add('ref.v_r2_v', 1.188, 'V', { meter: 'Fluke 87V', range: '6V', entered: '1.188 V' });
+    add('ref.v_r1_v', 2.68, 'V', { meter: 'Fluke 87V', range: '6V', entered: '2.680 V' });
+    add('ref.v_r2_v', 2.65, 'V', { meter: 'Fluke 87V', range: '6V', entered: '2.650 V' });
     add('ref.tied_together', 'Y');
-    add('ref.nearby_neighbor_rods', 'Y');
+    add('ref.nearby_neighbor_rods', 'N');
     add('ref.neighbor_spacing_ft', 25, 'ft');
     add('ref.lot_spacing_ft', 28, 'ft');
-    add('ref.notes', 'EXAMPLE — R1 and R2 driven 25 ft (7.62 m) apart in open yard, 98 ft (29.87 m) from the GEC. V_R1 and V_R2 agree within 2%; probes tied together for shunt-box tests.');
+    add('ref.notes', 'EXAMPLE / MODELED DATA — R1 at 100 ft (30.48 m), V_R1 = 2.68 V. R2 at 125 ft (38.10 m), about 25 ft (7.62 m) from R1, V_R2 = 2.65 V. Difference 1.12% <= 2.0% PASS. R1 and R2 tied together: paralleling the probes lowers reference resistance once they agree within 2%. Modeled true remote NEV F0 = 3.123 V.');
 
+    const kTap = { T20k: 1, T10k: 0.962, T3k: 0.848, T2k: 0.762, T1k: 0.655, T500: 0.502, T200: 0.331 };
     const locs = [
-      { id: 'L1', desc: 'EXAMPLE — deep end, stainless ladder', kind: 'centerline', station: 8, gec: 16, voc1: 1.240 },
-      { id: 'L2', desc: 'EXAMPLE — west wall mid-span between bonding ties', kind: 'midspan', station: 5, gec: 22, voc1: 1.080 },
-      { id: 'L3', desc: 'EXAMPLE — shallow end, entry steps', kind: 'centerline', station: 3, gec: 30, voc1: 0.920 },
+      { id: 'L1', desc: 'EXAMPLE — pool water, Cu immersion probe to remote earth', kind: 'water', station: 1, gec: 12, d: 1, v20: 2.70, i20: 0.135, cond: 'wet',
+        notes: 'EXAMPLE — Pos 0 Voc, Pos 7 20 kΩ pool-water reading 2.70 V and 0.135 mA, Pos 8 300 Ω polymer-shell sag.' },
+      { id: 'L2', desc: 'EXAMPLE — deck centerline 1 ft (0.30 m)', kind: 'centerline', station: 1, gec: 14, d: 1, v20: 0.58, cond: 'dry', wet20: 0.71,
+        notes: 'EXAMPLE — dry baseline 20 kΩ 0.58 V. Wet check 20 kΩ 0.71 V after wetting the deck.' },
+      { id: 'L3', desc: 'EXAMPLE — deck centerline 3 ft (0.91 m)', kind: 'centerline', station: 3, gec: 16, d: 3, v20: 1.97, v300: 1.13, cond: 'dry',
+        notes: 'EXAMPLE — 20 kΩ 1.97 V and 300 Ω 1.13 V. Polymer-shell sag is 42.6%.' },
+      { id: 'L4', desc: 'EXAMPLE — deck centerline 5 ft (1.52 m)', kind: 'centerline', station: 5, gec: 18, d: 5, v20: 2.28, cond: 'dry',
+        notes: 'EXAMPLE — centerline 5 ft (1.52 m), 20 kΩ 2.28 V.' },
+      { id: 'L5', desc: 'EXAMPLE — deck centerline 8 ft (2.44 m)', kind: 'centerline', station: 8, gec: 22, d: 8, v20: 2.47, cond: 'dry',
+        notes: 'EXAMPLE — centerline 8 ft (2.44 m), 20 kΩ 2.47 V.' },
+      { id: 'L6', desc: 'EXAMPLE — deck mid-span between bonding ties, 5.5 ft (1.68 m)', kind: 'midspan', station: 5.5, gec: 17, d: 5.5, v20: 2.15, cond: 'dry',
+        notes: 'EXAMPLE — mid-span 20 kΩ 2.15 V. Mid-span ripple is logged because it can govern deck touch on outer-ring retrofits.' },
+      { id: 'L7', desc: 'EXAMPLE — stainless handrail, unbonded check', kind: 'handrail', station: 8, gec: 10, d: 1, v20: 2.35, cond: 'dry',
+        notes: 'EXAMPLE — unbonded handrail 20 kΩ 2.35 V. Compare with the bonded ladder below 0.05 V.' },
+      { id: 'L8', desc: 'EXAMPLE — bonded stainless ladder', kind: 'ladder', station: 8, gec: 9, d: 1, v20: 0.038, cond: 'dry',
+        notes: 'EXAMPLE — bonded ladder 20 kΩ 0.038 V, below 0.05 V.' },
     ];
-    const kTap = { T20k: 0.968, T10k: 0.930, T3k: 0.820, T2k: 0.740, T1k: 0.635, T500: 0.488, T200: 0.322 };
+    const rotaryTaps = tapsFor({ fields: { 'equip.shunt_box.model': { value: 'rotary' } } });
     for (const loc of locs) {
       add('loc.' + loc.id + '.added', 'Y', '', { location: loc.id });
       add('loc.' + loc.id + '.desc', loc.desc, '', { location: loc.id });
       add('loc.' + loc.id + '.kind', loc.kind, '', { location: loc.id });
       add('loc.' + loc.id + '.station_ft', loc.station, 'ft', { location: loc.id });
       add('loc.' + loc.id + '.gec_dist_ft', loc.gec, 'ft', { location: loc.id });
-      add('loc.' + loc.id + '.notes', 'EXAMPLE — 1–5 ft (0.30–1.52 m) deck grid at this location.', '', { location: loc.id });
-      for (let d = 1; d <= 5; d++) {
-        const voc = round(loc.voc1 - (d - 1) * 0.075, 3);
-        const p = 'pt.' + loc.id + '.' + d;
-        const extraBase = { location: loc.id, distance_ft: d };
-        const vocRange = Math.abs(voc) < 0.6 ? 'mV' : '6V';
-        const vocEntered = vocRange === 'mV' ? (voc * 1000).toFixed(1) + ' mV' : voc.toFixed(3) + ' V';
-        add(p + '.voc_v', voc, 'V', Object.assign({ meter: 'Fluke 87V', range: vocRange, entered: vocEntered }, extraBase));
-        for (const t of tapsFor({ fields: { 'equip.shunt_box.model': { value: 'rotary' } } })) {
-          const vsh = round(voc * kTap[t.code], 3);
-          const ima = round(vsh / tapR[t.code] * 1000, 4);
-          const vRange = Math.abs(vsh) < 0.6 ? 'mV' : '6V';
-          const vEntered = vRange === 'mV' ? (vsh * 1000).toFixed(1) + ' mV' : vsh.toFixed(3) + ' V';
-          const iRange = Math.abs(ima) < 0.5 ? '500uA' : '5000uA';
-          add(p + '.' + t.code + '.vsh_v', vsh, 'V', Object.assign({ meter: 'Fluke 87V', range: vRange, entered: vEntered }, extraBase));
-          add(p + '.' + t.code + '.i_ma', ima, 'mA', Object.assign({ meter: 'BM869S #1', range: iRange, entered: ima.toFixed(4) + ' mA' }, extraBase));
-        }
-        const v20 = round(voc * kTap.T20k, 3);
-        const v300 = round(v20 * (1 - 0.431), 3);
-        const i300 = round(v300 / 301.2 * 1000, 4);
-        const v300Range = Math.abs(v300) < 0.6 ? 'mV' : '6V';
-        const v300Entered = v300Range === 'mV' ? (v300 * 1000).toFixed(1) + ' mV' : v300.toFixed(3) + ' V';
-        add(p + '.shunt300_vsh_v', v300, 'V', Object.assign({ meter: 'Fluke 87V', range: v300Range, entered: v300Entered }, extraBase));
-        add(p + '.shunt300_i_ma', i300, 'mA', Object.assign({ meter: 'BM869S #1', range: Math.abs(i300) < 0.5 ? '500uA' : '5000uA', entered: i300.toFixed(4) + ' mA' }, extraBase));
+      add('loc.' + loc.id + '.condition', loc.cond, '', { location: loc.id });
+      if (loc.wet20) add('loc.' + loc.id + '.wet_t20k_v', loc.wet20, 'V', { location: loc.id });
+      add('loc.' + loc.id + '.notes', loc.notes, '', { location: loc.id });
+      const d = loc.d;
+      const voc = round(loc.v20 / 0.968, 3);
+      const p = 'pt.' + loc.id + '.' + d;
+      const extraBase = { location: loc.id, distance_ft: Number(d) };
+      const vocRange = Math.abs(voc) < 0.6 ? 'mV' : '6V';
+      add(p + '.voc_v', voc, 'V', Object.assign({ meter: 'Fluke 87V', range: vocRange, entered: vocRange === 'mV' ? (voc * 1000).toFixed(1) + ' mV' : voc.toFixed(3) + ' V' }, extraBase));
+      add(p + '.condition', loc.cond, '', extraBase);
+      for (const t of rotaryTaps) {
+        const vsh = t.code === 'T20k' ? loc.v20 : round(loc.v20 * kTap[t.code], 3);
+        const ima = (t.code === 'T20k' && loc.i20) ? loc.i20 : round(vsh / tapR[t.code] * 1000, 4);
+        const vRange = Math.abs(vsh) < 0.6 ? 'mV' : '6V';
+        add(p + '.' + t.code + '.vsh_v', vsh, 'V', Object.assign({ meter: 'Fluke 87V', range: vRange, entered: vRange === 'mV' ? (vsh * 1000).toFixed(1) + ' mV' : vsh.toFixed(3) + ' V' }, extraBase));
+        add(p + '.' + t.code + '.i_ma', ima, 'mA', Object.assign({ meter: 'BM869S #1', range: Math.abs(ima) < 0.5 ? '500uA' : '5000uA', entered: ima.toFixed(4) + ' mA' }, extraBase));
       }
+      const v300 = loc.v300 != null ? loc.v300 : round(loc.v20 * (1 - 0.426), 3);
+      const i300 = round(v300 / 300.2 * 1000, 4);
+      const v300Range = Math.abs(v300) < 0.6 ? 'mV' : '6V';
+      add(p + '.shunt300_vsh_v', v300, 'V', Object.assign({ meter: 'Fluke 87V', range: v300Range, entered: v300Range === 'mV' ? (v300 * 1000).toFixed(1) + ' mV' : v300.toFixed(3) + ' V' }, extraBase));
+      add(p + '.shunt300_i_ma', i300, 'mA', Object.assign({ meter: 'BM869S #1', range: Math.abs(i300) < 0.5 ? '500uA' : '5000uA', entered: i300.toFixed(4) + ' mA' }, extraBase));
     }
     add('gnd.method', 'Wenner');
-    const wennerR = { A: { 2: 48.2, 5: 31.6, 10: 22.4, 20: 16.8, 40: 12.1 }, B: { 2: 51.0, 5: 33.1, 10: 23.0, 20: 17.2, 40: 12.4 } };
+    const wennerR = { A: { 2: 470, 5: 178, 10: 76, 20: 42, 40: 36 }, B: { 2: 455, 5: 172, 10: 79, 20: 44, 40: 38 } };
     for (const line of ['A', 'B']) {
       for (const a of WENNER_SPACINGS_FT) {
         add('gnd.wenner.' + line + '.' + a + '.r_ohm', wennerR[line][a], 'ohm');
         add('gnd.wenner.' + line + '.' + a + '.b_in', Math.min(6, wennerStakeMaxIn(a)), 'in');
       }
     }
-    add('gnd.notes', 'EXAMPLE — Wenner Line A and Line B at a = 2, 5, 10, 20, 40 ft (0.61–12.19 m). Stake depth kept at or below a/20.');
-    add('clamp.loop_r_ohm', 1.6, 'ohm');
+    add('gnd.notes', 'EXAMPLE / MODELED DATA — Wenner Line A and Line B. Apparent resistivity follows 3-layer Georgia Piedmont dry soil: about 5,906 Ω·ft top red clay, about 3,937 Ω·ft mid saprolite, rising toward about 13,123 Ω·ft deep bedrock.');
+    add('clamp.c1.r_ohm', 14.2, 'ohm');
+    add('clamp.c1.i_a', 0.38, 'A');
+    add('clamp.c2.r_ohm', 0.62, 'ohm');
+    add('clamp.c3.r_ohm', 0.42, 'ohm');
+    add('clamp.c4.r_ohm', 1.15, 'ohm');
+    add('clamp.c5.r_ohm', 0.85, 'ohm');
+    add('clamp.c5.i_a', 0.14, 'A');
+    add('clamp.loop_r_ohm', 0.62, 'ohm');
     add('clamp.current_a', 0.014, 'A');
-    add('clamp.notes', 'EXAMPLE — clamped on the bonding jumper at the equipment pad.');
+    add('clamp.notes', 'EXAMPLE — C1 service GEC 14.2 Ω, 0.38 A. C2 pool equipment bond 0.62 Ω. C3 neutral-to-bond 0.42 Ω < 1.0 Ω PASS. C4 water/gas pipe bond 1.15 Ω. C5 CATV shield bypass 0.85 Ω, 0.14 A.');
     add('iso.utility.status', 'pass');
     add('iso.utility.v', 0.012, 'V', { meter: 'Fluke 87V', range: 'mV', entered: '12.0 mV' });
     add('iso.utility.r_ohm', 18.4, 'ohm');
+    add('iso.utility.reason', 'EXAMPLE — utility neutral isolator open and clean.');
     add('iso.coax.status', 'fail');
-    add('iso.coax.r_ohm', 0.8, 'ohm');
+    add('iso.coax.r_ohm', 0.85, 'ohm');
     add('iso.coax.v', 0.81, 'V', { meter: 'Fluke 87V', range: '6V', entered: '0.810 V' });
     add('iso.coax.i_ma', 4.2, 'mA', { meter: 'BM869S #1', range: '50mA', entered: '4.200 mA' });
-    add('iso.coax.reason', 'EXAMPLE — CATV shield still bonded; ~0.8 \u03a9 path.');
+    add('iso.coax.reason', 'EXAMPLE — CATV shield still bonded; about 0.85 Ω path. Check this before calling the isolator failed.');
     add('iso.pipe.status', 'pass');
     add('iso.pipe.r_ohm', 42.0, 'ohm');
-    add('iso.notes', 'EXAMPLE — utility isolator open and clean. Coax shield still bonded. Verify metallic paths before calling the isolator failed.');
+    add('iso.pipe.reason', 'EXAMPLE — metallic pipe bond isolated from the pool bond.');
+    add('iso.notes', 'EXAMPLE / MODELED DATA — isolator and CATV/pipe bypass check completed. Neighboring ground domes can still couple voltage under the deck even with a clean isolator.');
     add('site.site_id', 'EXAMPLE-POOL-01');
-    return {
-      fields,
-      skips: [],
+    return { fields, skips: [] };
+  }
+  function visitCompleteness(state) {
+    const notes = [];
+    const need = (key, label) => {
+      const f = state.fields[key];
+      if (!f || f.value === null || f.value === undefined || f.value === '') notes.push(label + ' missing');
     };
+    need('site.site_id', 'Site code');
+    need('site.pool_shell', 'Pool shell');
+    need('site.weather_go', 'Weather go/no-go');
+    need('equip.shunt_box.model', 'Shunt-box model');
+    need('tap.T20k.r_meas_ohm', '20 kΩ tap');
+    need('tap.T300.r_meas_ohm', '300 Ω EXT R');
+    const q = remoteRodCheck(state);
+    if (!q.qualified || !q.tied) notes.push('Remote-earth dual-probe not tied');
+    if (locations(state).length < 8) notes.push('Walkthrough locations incomplete');
+    for (const line of ['A', 'B']) for (const a of WENNER_SPACINGS_FT) need('gnd.wenner.' + line + '.' + a + '.r_ohm', 'Wenner ' + line + ' ' + a + ' ft');
+    for (const c of CLAMP_CHECKS) need('clamp.' + c.id + '.r_ohm', c.label);
+    need('iso.utility.status', 'Isolator');
+    need('iso.coax.status', 'CATV');
+    need('iso.pipe.status', 'Pipe bypass');
+    return { ready: notes.length === 0, notes };
   }
   function needsExampleFill(meta, state) {
     if (!meta || !meta.example || !state) return false;
@@ -924,7 +985,7 @@
     return true;
   }
 
-  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, TAPS, TAP_2K, DEFAULT_SHUNT_MODEL, SHUNT_MODELS, ROTARY_POSITIONS, ROTARY_HOOKUP_NOTE,
+  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, FIELD_GUIDE_PDF, CLAMP_CHECKS, TAPS, TAP_2K, DEFAULT_SHUNT_MODEL, SHUNT_MODELS, ROTARY_POSITIONS, ROTARY_HOOKUP_NOTE,
     WENNER_SPACINGS_FT, WENNER_STAKE_NOTE, CENTERLINE_STATIONS_FT, MIDSPAN_NOTE,
     BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
     POOL_SHELLS, POOL_BONDING, POOL_DECK, POOL_WATER, ISOLATOR_CHECKS, ISOLATOR_NOTE, HIGH_Z_SAG_NOTE,
@@ -933,5 +994,5 @@
     pointKeys, toCSV, IMPORT_COLS, importRows, LONG_COLS, POINT_COLS, EDIT_COLS, SKIP_COLS, PHOTO_COLS, exportTables, exportDisplayMap, expectedKeys, fmtV, fmtFt, fmtIn, fmtRho, parseKey, round,
     shuntModel, tapsFor, rotaryPosFor, probeDiffPct, wennerRho, wennerStakeMaxIn, wennerRows,
     isHighZShell, shuntSagPct, poolTargetFlags, poolShellGuidance, remoteRodCheck, isolatorResults,
-    exampleVisitSeed, needsExampleFill };
+    exampleVisitSeed, needsExampleFill, visitCompleteness };
 });

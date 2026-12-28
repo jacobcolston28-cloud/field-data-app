@@ -12,6 +12,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #hdr-site { font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #saved { white-space: nowrap; }
 .draft { flex: none; background: #ffbe00; color: #000; font-weight: 800; padding: 4px 8px; border-radius: 6px; font-size: 13px; letter-spacing: .5px; }
+.guide { flex: none; color: #fff; border: 2px solid #fff; border-radius: 8px; padding: 6px 8px; font-weight: 800; font-size: 13px; text-decoration: none; min-height: 36px; display: flex; align-items: center; }
+.guidebtns { display: grid; gap: 0; }
+.chips.dist { grid-template-columns: repeat(4, 1fr); }
 #steps { position: relative; display: flex; gap: 6px; overflow-x: auto; padding: 6px 8px; background: #e8eefb; border-bottom: 2px solid #0b3d91; scrollbar-width: none; }
 #steps::-webkit-scrollbar { display: none; }
 .step { flex: none; border: 2px solid #0b3d91; background: #fff; border-radius: 22px; padding: 6px 12px; min-height: 40px; font-weight: 600; font-size: 15px; }
