@@ -44,7 +44,13 @@
     });
   }
   function cleanNote(s) {
-    return String(s == null ? '' : s).replace(/\b[\w.-]+\.(csv|md|json|xlsx)\b/gi, 'lookup');
+    return String(s == null ? '' : s)
+      .replace(/\bGA_EARTH_MODEL_V5_REFERENCE\.md\b/gi, 'Georgia earth model reference')
+      .replace(/\bga_soil_profiles_v5\.json\b/gi, 'Georgia soil profiles')
+      .replace(/\b[\w.-]+\.(csv|md|json|xlsx|jsonl)\b/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+([,;])/g, '$1')
+      .trim();
   }
   function deckText(ohmFt) {
     const ft = Number(ohmFt);
@@ -144,7 +150,7 @@
     let html = '<b>DRAFT</b> · ' + esc(row.case) + ' · ' + flagNote + '<br>' +
       esc(row.description) + '<br>' +
       'Pool rise: <b>' + row.V_pool_fault_V + ' V</b> · duration ' + row.duration_ms + ' ms<br>' +
-      esc(row.note || '') + '<br>' +
+      esc(cleanNote(row.note) || '') + '<br>' +
       'NEC: ' + esc(row.nec_2023) + '<br>' +
       '<b>Selected touch point</b><br>' +
       pointBlock(row);
@@ -212,19 +218,8 @@
       { id: 'remote_10ft', label: 'Remote soil, 10 ft (3.05 m) out', dist: 10, u: probes.remote_10ft },
       { id: 'remote_25ft', label: 'Remote soil, 25 ft (7.62 m) out', dist: 25, u: probes.remote_25ft }
     ];
-    const pointFor = {
-      v5_3ft_water: 'in_water_to_deck_3ft_water',
-      shell_3ft: 'in_water_to_deck_3ft_shell',
-      deck_edge_in: 'deck_edge_to_lawn_touch',
-      lawn_1ft_out: 'deck_edge_to_lawn_touch',
-      lawn_step_out: 'deck_edge_step_1m',
-      pump_pad_10ft: 'pump_on_lawn_bonded',
-      remote_10ft: 'remote_hose_bib_10ft',
-      remote_25ft: 'remote_hose_bib_25ft'
-    };
     const points = stations.map(function (s) {
-      const hit = rows.find(function (r) { return r.point === pointFor[s.id]; });
-      const dV = hit ? Math.abs(Number(hit.Voc_V)) : Math.abs(vPool * (1 - Number(s.u)));
+      const dV = Math.abs(vPool * (1 - Number(s.u)));
       return { id: s.id, label: s.label, dist: s.dist, u: s.u, dV: dV };
     });
     const max = points.reduce(function (m, p) { return Math.max(m, p.dV); }, 0) || 1;
@@ -353,7 +348,7 @@
     }
     html += '<div class="flagfull" title="' + esc(row.era_flag) + '"><b>Era flag:</b> ' + esc(row.era_flag) + '</div>' +
       '<div class="flagfull" title="' + esc(row.nec_2023) + '"><b>NEC 2023 + TIA 70-23-9:</b> ' + esc(row.nec_2023) + '</div>' +
-      '<div>' + esc(row.note || '') + '</div>';
+      '<div>' + esc(cleanNote(row.note) || '') + '</div>';
     if (out) out.innerHTML = html;
     if ($('touchReadout')) $('touchReadout').innerHTML = html;
     window.__lookupResult = {
@@ -538,7 +533,7 @@
         line('Water conductivity', row.fault === 'F2_LightWater' ? '21.3 Ω·ft (6.5 Ω·m); fault resistance 30 Ω assumed' : NOT, row.fault === 'F2_LightWater' ? 'number pack fresh pool water' : '');
       html += '<h3>Assumption flags</h3>' +
         line('Fault row', row.estimate_flag, row.basis) +
-        line('EGC / clearing', row.note || NOT, /VERIFY|assumed/i.test(row.note || '') ? 'VERIFY or assumed as stated' : '') +
+        line('EGC / clearing', cleanNote(row.note) || NOT, /VERIFY|assumed/i.test(row.note || '') ? 'VERIFY or assumed as stated' : '') +
         '<div>NEC: VERIFY in NFPA LiNK where the pack says VERIFY.</div>';
     } else if (eraBuild && window.__lookupResult && window.__lookupResult.row) {
       const row = window.__lookupResult.row;
@@ -709,7 +704,7 @@
                 (hit.row.sens_body_581_ohm_mA_p5 ? 'Body 581 ohm sensitivity: <b>' + hit.row.sens_body_581_ohm_mA_p5 + ' mA</b> at 5%<br>' : '') +
                 ((hit.row.point === 'unbonded_light_niche' && Number(hit.meter_V) === 0) ? 'Pending review. This 0 V light-niche reading is not a safe reading.<br>' : '') +
                 'NEC 2023 680.26: ' + esc(hit.row.nec_2023) + '<br>' +
-                'Basis: ' + esc(hit.row.basis) + (hit.row.note ? '<br>' + esc(hit.row.note) : '');
+                'Basis: ' + esc(cleanNote(hit.row.basis)) + (hit.row.note ? '<br>' + esc(cleanNote(hit.row.note)) : '');
             }
           }
         }

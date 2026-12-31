@@ -1261,7 +1261,15 @@
     return (soilLib(lib).zones || []).find(z => z.zone_id === zoneId) || null;
   }
   function soilDisplayText(s) {
-    return String(s || '').replace(/\[([^\]]+)\]/g, '($1)');
+    return String(s || '')
+      .replace(/\[([^\]]+)\]/g, '($1)')
+      .replace(/\bGA_EARTH_MODEL_V5_REFERENCE\.md\b/gi, 'Georgia earth model reference')
+      .replace(/\bga_soil_profiles_v5\.json\b/gi, 'Georgia soil profiles')
+      .replace(/\b[\w.-]+\.(csv|md|json|xlsx|jsonl)\b/gi, '')
+      .replace(/\s*&\s*/g, ' · ')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^\s*·\s*/, '')
+      .trim();
   }
   function soilConfidenceBadge(zone) {
     if (!zone) return 'none';
