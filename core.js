@@ -7,7 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.10-draft';
+  const APP_VERSION = '0.1.11-draft';
   const SCHEMA_VERSION = 1;
   const CALC_VERSION = 'calc-0.1.5-draft';
   const FIELD_GUIDE_PDF = 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf';
@@ -44,7 +44,19 @@
   ];
   const ROTARY_HOOKUP_NOTE = '7-jack hookup: J1 IN red, J2 SOURCE COM black, J4 FUSED OUT red \u2192 Brymen +, J6 SHUNT IN red \u2192 Brymen COM + Fluke V+ stacked, J5 COM black \u2192 Fluke \u2212, J14/J15 EXT R.';
   const WENNER_SPACINGS_FT = [2, 5, 10, 20, 40];
-  const WENNER_STAKE_NOTE = 'Stake depth b <= a/20. Keep stakes shallow relative to spacing.';
+  const WENNER_STAKE_NOTE = 'Stake depth b ≤ a/20. Keep stakes shallow relative to spacing.';
+  const MAKE_SAFE_TEXT = 'STOP – make safe (above 20 V): do not connect the shunt box.';
+  const TARGET_NOTE = 'Pool target: ≤0.5 V on Pos 7 (20 kΩ). Homeowner goal: ≤1 V. Both are targets, not pass/fail limits.';
+  const PROCEDURE_ORDER = 'Order: 1. Site, shell and safety intake. 2. As-found AEMC 6417 clamp readings (C1–C5) and bond continuity, before any switching or lifts, after the required isolation checks. 3. Remote-earth dual-probe check. 4. Shunt-box readings: water, deck and metal. 5. Repeat readings. 6. Fall of potential, only if an isolated rod needs testing. 7. Wenner soil test, Lines A and B. 8. Photos, review and export.';
+  const DUAL_PROBE_TEXT = 'Drive two remote-earth probes, R1 and R2, about 25 ft (7.6 m) apart. Measure each probe voltage independently. Difference = |V_R1 − V_R2| / the larger of |V_R1| and |V_R2| × 100. Tie the probes together only if the difference is 2% or less; otherwise move both farther out and repeat.';
+  const FOP_TEXT = 'Fall of potential (IEEE 81-2025): place the current probe 5–10 times the largest dimension of the electrode or grid under test away. Read at 52%, 62% and 72% of that distance; the 52% and 72% readings should be within 3% of the 62% reading. Otherwise move the current probe farther out and repeat. The 62% rule assumes fairly uniform soil and no external ground connections.';
+  const BUILD_ERAS = [
+    { code: 'pre2005', label: 'Before 2005' },
+    { code: '2005_2007', label: '2005–2007' },
+    { code: '2008_2020', label: '2008–2020 or NEC 2023 before TIA 70-23-9' },
+    { code: 'nec2023_tia', label: 'NEC 2023 + TIA 70-23-9' },
+    { code: 'unknown', label: 'Unknown' },
+  ];
   const CENTERLINE_STATIONS_FT = [1, 2, 3, 5, 8];
   const MIDSPAN_NOTE = 'Mid-span deck touch points sit between bonding ties / corners. On outer-ring retrofits, 3D FEM showed mid-span ripple is the governing deck touch metric.';
 
@@ -78,10 +90,11 @@
   ];
   const CLAMP_CHECKS = [
     { id: 'c1', label: 'C1 service GEC', current: true },
-    { id: 'c2', label: 'C2 pool equipment bond', current: false },
-    { id: 'c3', label: 'C3 neutral-to-bond continuity', current: false, pass_below: 1.0 },
-    { id: 'c4', label: 'C4 water / gas pipe bond', current: false },
-    { id: 'c5', label: 'C5 CATV shield bypass', current: true },
+    { id: 'c2', label: 'C2 pool pump / heater #8 bonding conductor', current: true },
+    { id: 'c3', label: 'C3 metallic water-pipe jumper / intersystem bonding bus', current: true },
+    { id: 'c4', label: 'C4 utility pole or pad-transformer ground', current: true },
+    { id: 'c5', label: 'C5 CATV / communications shield', current: true },
+    { id: 't1', label: 'T1 neutral-to-bond continuity', current: true, pass_below: 1.0 },
   ];
 
   // Sections: key prefix and the gear each one needs.
@@ -104,6 +117,10 @@
   const POOL_BONDING = [
     { code: 'ring8', label: '#8 AWG Cu ring only' },
     { code: 'grid3ft', label: '3 ft (0.91 m) bonded Cu grid' },
+    { code: 'deck_tied', label: 'Bonded deck steel tied to pool bond' },
+    { code: 'deck_untied', label: 'Deck steel not tied to pool bond' },
+    { code: 'none', label: 'No perimeter bond' },
+    { code: 'unknown', label: 'Unknown' },
   ];
   const POOL_DECK = [
     { code: 'concrete', label: 'Concrete' },
@@ -395,7 +412,7 @@
     if (v === null || v === undefined || !isFinite(v)) return flags;
     const av = Math.abs(v);
     if (av > 0.5) flags.push('Above 0.5 V pool target on 20 k\u03a9');
-    if (av > 1.0) flags.push('Above 1.0 V homeowner practical threshold');
+    if (av > 1.0) flags.push('Above 1 V homeowner goal');
     return flags;
   }
   function poolShellGuidance(state, loc, dist) {
@@ -433,7 +450,7 @@
     const nearby = String(fieldText(state, 'ref.nearby_neighbor_rods') || '') === 'Y';
     const skipped = !!(skipFor(state, 'ref') || skipFor(state, 'ref.v_r1_v') || skipFor(state, 'ref.v_r2_v'));
     const diff = (v1.ok && v2.ok) ? probeDiffPct(v1.v, v2.v) : { ok: false, why: 'Need V_R1 and V_R2' };
-    const within = diff.ok && diff.v <= 2.0;
+    const within = diff.ok && diff.v <= 2.0 + 1e-9;
     const qualified = within && !skipped;
     const tie_enabled = qualified;
     const tied = qualified && String(fieldText(state, 'ref.tied_together') || '') === 'Y';
@@ -475,9 +492,41 @@
     return { word: 'RE-READ ONCE, then REJECT and check leads / source drift', recorded: null };
   }
   function targetWords(v) {
-    if (v > 1.0) return 'Above 1 V GPC goal (above 0.5 V target)';
+    if (v > 1.0) return 'Above 1 V homeowner goal (above 0.5 V target)';
     if (v > 0.5) return 'Above 0.5 V target';
     return 'At or below 0.5 V target';
+  }
+  function makeSafeFlag(v) {
+    const n = Number(v);
+    if (!isFinite(n) || Math.abs(n) <= 20) return '';
+    return MAKE_SAFE_TEXT;
+  }
+  function fopDeviation(r52, r62, r72) {
+    const a = Number(r52), b = Number(r62), c = Number(r72);
+    if (![a, b, c].every(isFinite) || b === 0) return { ok: false, why: 'Need R52, R62 and R72' };
+    const d52 = Math.abs(a - b) / Math.abs(b) * 100;
+    const d72 = Math.abs(c - b) / Math.abs(b) * 100;
+    const largest = Math.max(d52, d72);
+    return { ok: true, d52: d52, d72: d72, largest_pct: largest, within_3pct: d52 <= 3 && d72 <= 3 };
+  }
+  function wennerLineDiff(rhoA, rhoB) {
+    const a = Number(rhoA), b = Number(rhoB);
+    if (!isFinite(a) || !isFinite(b)) return { ok: false, why: 'Need Line A and Line B' };
+    const m = Math.max(Math.abs(a), Math.abs(b));
+    if (m === 0) return { ok: true, pct: 0, flag: false };
+    const pct = Math.abs(a - b) / m * 100;
+    return { ok: true, pct: pct, flag: pct > 25 };
+  }
+  function clampFlags(row) {
+    const flags = [];
+    const cal = Number(row && row.cal_ohm);
+    const z = Number(row && row.z_ohm);
+    const i = Number(row && row.i_a);
+    if (row && row.cal_ohm !== '' && row.cal_ohm != null && isFinite(cal) && (cal < 4.8 || cal > 5.2))
+      flags.push('Calibration loop outside 4.8–5.2 Ω (VERIFY)');
+    if (isFinite(i) && Math.abs(i) > 5) flags.push('Z not valid – noise');
+    if (isFinite(z) && isFinite(i) && Math.abs(z * i) > 50) flags.push('STOP – hazard');
+    return flags;
   }
 
   // Calcs for one point (location + distance). Prefix 'pt.<L>.<d>'
@@ -488,6 +537,7 @@
     const ctx = nf.ok ? { noise_floor_v: nf.v } : {};
     const out = { voc, taps: [], k20: null, target: null };
     if (voc.ok) out.voc_flags = rangeFlags('volts', voc.v, voc.f.range, ctx); else out.voc_flags = [];
+    if (voc.ok && makeSafeFlag(voc.v)) out.voc_flags = out.voc_flags.concat([makeSafeFlag(voc.v)]);
     let prev = null;
     for (const t of tapsFor(state)) {
       const vk = p + '.' + t.code + '.vsh_v', ik = p + '.' + t.code + '.i_ma';
@@ -619,7 +669,10 @@
       'equip.shunt_box.model',
       'gnd.method', 'gnd.spacing_ft', 'gnd.p_dist_ft', 'gnd.r_ohm', 'gnd.noise_v', 'gnd.freq_hz',
       'clamp.loop_r_ohm', 'clamp.current_a',
-      'clamp.c1.r_ohm', 'clamp.c1.i_a', 'clamp.c2.r_ohm', 'clamp.c3.r_ohm', 'clamp.c4.r_ohm', 'clamp.c5.r_ohm', 'clamp.c5.i_a',
+      'clamp.c1.r_ohm', 'clamp.c1.i_a', 'clamp.c2.r_ohm', 'clamp.c2.i_a', 'clamp.c3.r_ohm', 'clamp.c3.i_a', 'clamp.c4.r_ohm', 'clamp.c4.i_a', 'clamp.c5.r_ohm', 'clamp.c5.i_a',
+      'clamp.t1.r_ohm', 'clamp.t1.i_a', 'clamp.cal_ohm',
+      'site.build_era', 'site.water_bond', 'site.unbonded_metal', 'site.pump_gfci',
+      'gnd.r52_ohm', 'gnd.r62_ohm', 'gnd.r72_ohm',
       'iso.utility.status', 'iso.utility.v', 'iso.utility.i_ma', 'iso.utility.r_ohm', 'iso.utility.reason',
       'iso.coax.status', 'iso.coax.v', 'iso.coax.i_ma', 'iso.coax.r_ohm', 'iso.coax.reason',
       'iso.pipe.status', 'iso.pipe.v', 'iso.pipe.i_ma', 'iso.pipe.r_ohm', 'iso.pipe.reason',
@@ -798,6 +851,28 @@
         }
       }
     }
+    const blank = { site_visit_id: svid, location_id: '', gec_dist_ft: '', gec_dist_m: '', meter: '', range: '', tap_ohm: '', status: 'measured', skip_reason: '', edited: 'N', photo_ids: '', distance_ft: '', distance_m: '', test_level: '', reading_time: '', condition: '' };
+    const pushVal = (type, key, unit, extra) => {
+      const f = state.fields[key];
+      if (!f || f.value === null || f.value === '') return;
+      rows.push(Object.assign({}, blank, { reading_type: type, value: f.value, unit: unit || '' }, extra || {}));
+    };
+    for (const L of locations(state)) {
+      for (const d of pointsWithData(state, L)) {
+        pushVal('VSH', 'pt.' + L + '.' + d + '.shunt300_vsh_v', 'V', { location_id: L, tap_ohm: 300, distance_ft: d, distance_m: m3(Number(d)) });
+        pushVal('ISH', 'pt.' + L + '.' + d + '.shunt300_i_ma', 'mA', { location_id: L, tap_ohm: 300, distance_ft: d, distance_m: m3(Number(d)) });
+        pushVal('CONTACT_TYPE', 'loc.' + L + '.kind', '', { location_id: L });
+      }
+    }
+    pushVal('REF_VOC', 'ref.v_r1_v', 'V', { location_id: 'R1' });
+    pushVal('REF_VOC', 'ref.v_r2_v', 'V', { location_id: 'R2' });
+    pushVal('REF_TIE', 'ref.tied_together', '', {});
+    for (const line of ['A', 'B']) for (const a of WENNER_SPACINGS_FT) pushVal('WENNER_R', 'gnd.wenner.' + line + '.' + a + '.r_ohm', 'ohm', { location_id: line, distance_ft: a, distance_m: m3(a) });
+    for (const c of CLAMP_CHECKS) {
+      pushVal('CLAMP_R', 'clamp.' + c.id + '.r_ohm', 'ohm', { location_id: c.id });
+      pushVal('CLAMP_I', 'clamp.' + c.id + '.i_a', 'A', { location_id: c.id });
+    }
+    pushVal('BUILD_ERA', 'site.build_era', '', {});
     return rows;
   }
   function round(v, n) { const p = Math.pow(10, n); return Math.round(v * p) / p; }
@@ -934,6 +1009,8 @@
     add('clamp.c1.r_ohm', 14.2, 'ohm');
     add('clamp.c1.i_a', 0.38, 'A');
     add('clamp.c2.r_ohm', 0.62, 'ohm');
+    add('clamp.t1.r_ohm', 0.42, 'ohm');
+    add('site.build_era', 'unknown');
     add('clamp.c3.r_ohm', 0.42, 'ohm');
     add('clamp.c4.r_ohm', 1.15, 'ohm');
     add('clamp.c5.r_ohm', 0.85, 'ohm');
@@ -1184,7 +1261,15 @@
     return (soilLib(lib).zones || []).find(z => z.zone_id === zoneId) || null;
   }
   function soilDisplayText(s) {
-    return String(s || '').replace(/\[([^\]]+)\]/g, '($1)');
+    return String(s || '')
+      .replace(/\[([^\]]+)\]/g, '($1)')
+      .replace(/\bGA_EARTH_MODEL_V5_REFERENCE\.md\b/gi, 'Georgia earth model reference')
+      .replace(/\bga_soil_profiles_v5\.json\b/gi, 'Georgia soil profiles')
+      .replace(/\b[\w.-]+\.(csv|md|json|xlsx|jsonl)\b/gi, '')
+      .replace(/\s*&\s*/g, ' · ')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^\s*·\s*/, '')
+      .trim();
   }
   function soilConfidenceBadge(zone) {
     if (!zone) return 'none';
@@ -1362,6 +1447,8 @@
 
   return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, FIELD_GUIDE_PDF, HEATMAP_HTML, SOIL_LIBRARY_JS, CLAMP_CHECKS, TAPS, TAP_2K, DEFAULT_SHUNT_MODEL, SHUNT_MODELS, ROTARY_POSITIONS, ROTARY_HOOKUP_NOTE,
     WENNER_SPACINGS_FT, WENNER_STAKE_NOTE, CENTERLINE_STATIONS_FT, MIDSPAN_NOTE,
+    MAKE_SAFE_TEXT, TARGET_NOTE, PROCEDURE_ORDER, DUAL_PROBE_TEXT, FOP_TEXT, BUILD_ERAS,
+    makeSafeFlag, fopDeviation, wennerLineDiff, clampFlags,
     BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
     POOL_SHELLS, POOL_BONDING, POOL_DECK, POOL_WATER, ISOLATOR_CHECKS, ISOLATOR_NOTE, HIGH_Z_SAG_NOTE,
     SKIP_REASONS, EDIT_REASONS, isoLocal, fmtET, canonical, sha256Hex, sha256Bytes, hashRecord, verifyChain, buildState,

@@ -14,19 +14,19 @@
 
   const STEPS = [
     { id: 'site', label: 'Site' }, { id: 'gear', label: 'Gear' }, { id: 'taps', label: 'Taps' },
-    { id: 'ref', label: 'Reference' }, { id: 'locs', label: 'Locations' }, { id: 'gnd', label: '4620' },
-    { id: 'clamp', label: '6417' }, { id: 'iso', label: 'Isolator' }, { id: 'review', label: 'Review' }, { id: 'export', label: 'Export' },
+    { id: 'clamp', label: '6417' }, { id: 'ref', label: 'Reference' }, { id: 'locs', label: 'Locations' },
+    { id: 'gnd', label: '4620' }, { id: 'iso', label: 'Isolator' }, { id: 'review', label: 'Review' }, { id: 'export', label: 'Export' },
   ];
   const WHY = {
     site: 'Use a site code, not an address. Record the pool shell, bonding, deck, and water so 20 k\u03a9 and 300 \u03a9 readings can be judged against the right source impedance.',
     gear: 'Check off what is on the truck. Sections that need missing gear are skipped with the reason, and you can still measure anyway. Lead zero and the noise floor tell you what a small reading means.',
-    taps: 'Measure each shunt tap once with leads on. Rotary-switch Pos 7 is the 20 k\u03a9 pool 0.5 V target; Pos 8 is EXT R for the 300 \u03a9 body shunt. Every calculation uses these measured values, not the nominal ones.',
-    ref: 'Drive R1 and R2 about 25 ft (7.62 m) apart in open yard, record V_R1 and V_R2, and tie them together only after they agree within 2%. An unqualified rod is a lower bound.',
+    taps: 'Measure each shunt tap once with leads on. Rotary dial: Pos 0 OPEN (Voc); Pos 7 20 kΩ (banana-plug J11); Pos 6 10 kΩ (J10); Pos 5 3 kΩ (J9); Pos 4 2 kΩ (no banana-plug tap); Pos 3 1 kΩ (J8); Pos 2 500 Ω (J7); Pos 1 200 Ω (J6); Pos 8 EXT R (J14/J15, 300 Ω diagnostic shunt); Pos 9 OPEN (spare). Read Voc first with the Fluke 87V alone. Always record the voltage and the measured shunt current (mA) at Pos 7 (20 kΩ), Pos 2 (500 Ω) and Pos 8 (300 Ω). Record the other positions as needed, stepping down from Pos 6 to Pos 1; mark any skipped position with a reason.',
+    ref: 'Drive two remote-earth probes, R1 and R2, about 25 ft (7.6 m) apart. Measure each probe voltage independently. Difference = |V_R1 − V_R2| / the larger of |V_R1| and |V_R2| × 100. Tie the probes together only if the difference is 2% or less; otherwise move both farther out and repeat.',
     locs: 'Number the locations in walk order. Use centerline stations at 1, 2, 3, 5, 8 ft (0.30\u20132.44 m) and mid-span deck touch points between bonding ties / corners.',
     loc: 'Pick the deck distance for this point, then read Voc and each tap. Photos are tied to this location.',
     pt: 'Read Voc first with the Fluke alone, then each tap from 20 k\u03a9 down. Flags are warnings only; the reading is always kept.',
-    gnd: 'Only if the 4620 is on site. Wenner uses two orthogonal lines at a = 2, 5, 10, 20, 40 ft (0.61\u201312.19 m). Apparent resistivity is \u03c1 = 2\u03c0\u00b7a\u00b7R in \u03a9\u00b7ft (\u03a9\u00b7m).',
-    clamp: 'A clamp loop reading checks the ground path without disconnecting it.',
+    gnd: 'Only if the 4620 is on site. Wenner uses two orthogonal lines at a = 2, 5, 10, 20, 40 ft (0.61–12.19 m). Apparent resistivity is ρ = 2π·a·R in Ω·ft (Ω·m). Fall of potential (IEEE 81-2025): place the current probe 5–10 times the largest dimension of the electrode or grid under test away. Read at 52%, 62% and 72% of that distance; the 52% and 72% readings should be within 3% of the 62% reading. Otherwise move the current probe farther out and repeat. The 62% rule assumes fairly uniform soil and no external ground connections.',
+    clamp: 'C1 service GEC; C2 pool pump / heater #8 bonding conductor; C3 metallic water-pipe jumper / intersystem bonding bus; C4 utility pole or pad-transformer ground; C5 CATV / communications shield. Record resistance (Ω) and current (mA) at every station.',
     iso: 'Check the utility neutral isolator and every CATV, coax, telecom, or metallic-pipe bypass. A clean isolator can still leave neighborhood NEV on the bond if a shield or pipe is connected.',
     review: 'One list of everything still open before leaving the site: skipped items, flags, blanks and edits.',
     export: 'Export after every few locations and before you leave. Share the zip to the job folder in Drive.',
@@ -254,7 +254,7 @@
   SCREENS.site = function () {
     const sid = val('site.site_id');
     const addr = /\d+\s+[A-Za-z]+.*\b(st|street|rd|road|ave|avenue|dr|drive|ln|lane|blvd|ct|court|way|hwy|pkwy|cir|circle|pl|place|trl|trail)\b/i.test(sid);
-    return '<h1>Site and visit</h1>' + why('site') +
+    return '<h1>Site and visit</h1>' + why('site') + '<p class="small">' + esc(C.PROCEDURE_ORDER) + '</p>' +
       textField('site.site_id', 'Site code', { placeholder: 'e.g. EXAMPLE-01', note: addr ? '<span class="warn">This looks like an address. Use a site code instead.</span>' : '' }) +
       textField('site.job_no', 'Job no.') +
       numField('site.visit_no', 'Visit number at this site', 'count') +
@@ -276,6 +276,13 @@
       numField('site.pool_length_ft', 'Pool length', 'ft') +
       numField('site.pool_width_ft', 'Pool width', 'ft') +
       textField('site.code_edition', 'Code edition in force', { placeholder: 'e.g. NEC 2023' }) +
+      chips('site.build_era', 'Build era', C.BUILD_ERAS.map(s => ({ v: s.code, l: s.label }))) +
+      chips('site.water_bond', 'Water-bond status', [{ v: 'present', l: 'Present' }, { v: 'absent', l: 'Absent' }, { v: 'unknown', l: 'Unknown' }]) +
+      chips('site.unbonded_metal', 'Unbonded metal', [{ v: 'Y', l: 'Yes' }, { v: 'N', l: 'No' }, { v: 'unknown', l: 'Unknown' }]) +
+      chips('site.pump_gfci', 'Pump GFCI', [{ v: 'present', l: 'Present' }, { v: 'absent', l: 'Absent' }, { v: 'unknown', l: 'Unknown' }]) +
+      '<details><summary>Build era and NEC 680.26</summary><p class="small">Build era and NEC 680.26 (NEC: VERIFY in NFPA LiNK). Pre-2005: no perimeter bonding requirement recorded (NEC: VERIFY in NFPA LiNK). 2005: perimeter bonding introduced (NEC: VERIFY in NFPA LiNK). 2008–2020 and NEC 2023 before TIA 70-23-9: single bare solid #8 AWG copper ring, 18–24 in (450–600 mm) from the inside wall, 4–6 in (100–150 mm) below subgrade; water bond of at least 9 in² (5,800 mm²) from 2008 (NEC: VERIFY in NFPA LiNK). NEC 2023 + TIA 70-23-9: paved perimeter needs a bonded grid or mesh no deeper than 6 in (150 mm) below finished grade, 680.26(B)(2)(a); a #8 ring is allowed only on unpaved areas without direct swimmer access, 18–24 in (450–600 mm) from the inside wall and 4–6 in (100–150 mm) below finished grade, 680.26(B)(2)(b)(1) (NEC: VERIFY in NFPA LiNK). Flag each build against the code of its build era and against current code.</p>' + buildEraFlags() + '</details>' +
+      (val('site.pool_type') === 'Spa / hot tub' ? '<p class="small">Spa / hot tub: record dry and wet readings from spa water to the surrounding surface, and from spa water to the rim, steps and any metal. A wet rubber mat or damp wood deck does not isolate.</p><p class="small">Spa pairs: Spa water–surrounding surface; spa water to the rim, steps and any metal.</p>' : '') +
+      '<details><summary>Glossary</summary><p class="small">Defined terms: stray voltage = any unwanted voltage during normal operation; NEV = neutral-to-earth voltage; contact voltage = voltage caused by a fault; touch voltage = voltage between the two points a person touches; Voc = open-circuit voltage; Vsh = loaded voltage across the selected shunt.</p></details>' +
       textField('site.address', 'Address (optional, never used in file names)') +
       textField('notes.site', 'Site notes') +
       navBar('', vp('gear')) +
@@ -328,24 +335,23 @@
       if (i.ok && Math.abs(i.v - t.nominal) / t.nominal > 0.05) note += ' \u2013 <span class="warn">' + ((i.v - t.nominal) / t.nominal * 100).toFixed(1) + '% from nominal: check the tap and leads.</span>';
       h += numField(k, (t.pool_target ? 'Pos 7 \u00b7 ' : pos) + t.label + ' tap, measured', 'ohm', { note, locked });
     }
-    h += numField('tap.T300.r_meas_ohm', (rotary ? 'Pos 8 \u00b7 EXT R \u00b7 ' : '') + '300 \u03a9 diagnostic shunt, measured', 'ohm', { locked, note: 'Used with the 20 k\u03a9 tap to compute voltage sag on high-impedance shells. Nominal 300 \u03a9. Rotary Pos 8 is EXT R (J14/J15).' });
-    return h + navBar(vp('gear'), vp('ref'));
+    h += numField('tap.T300.r_meas_ohm', (rotary ? 'Pos 8 EXT R (J14/J15) — 300 Ω diagnostic shunt' : '300 Ω diagnostic shunt') + ', measured', 'ohm', { locked, note: 'Used with the 20 kΩ tap to compute voltage sag on high-impedance shells. Nominal 300 Ω. Pos 8 EXT R (J14/J15) — 300 Ω diagnostic shunt.' });
+    return h + navBar(vp('gear'), vp('clamp'));
   };
 
   SCREENS.ref = function () {
     const locked = !!skipOf('ref');
     const rw = C.input(S(), 'ref.ref_from_wall_ft');
     const q = C.remoteRodCheck(S());
-    return '<h1>Remote-earth reference</h1>' + why('ref') + sectionBanner('ref') +
+    return '<h1>Remote-earth dual-probe</h1>' + why('ref') + sectionBanner('ref') +
       numField('ref.gec_to_remote_ft', 'Distance GEC to remote earth', 'ft', { locked }) +
       numField('ref.r1_ft', 'R1 distance from GEC', 'ft', { locked }) +
       numField('ref.r2_ft', 'R2 distance from GEC', 'ft', { locked }) +
       numField('ref.ref_from_wall_ft', 'Reference electrode from pool wall', 'ft', { locked, note: rw.ok && rw.v < 10 ? 'Under 10 ft (3.05 m) from the pool wall (information only).' : '' }) +
       numField('ref.rod_depth_in', 'Rod depth', 'in', { locked }) +
       numField('ref.probe_r_ohm', 'Probe resistance to earth', 'ohm', { locked }) +
-      '<h2>Remote-earth dual-probe (~25 ft / \u22642% tie-together)</h2>' +
-      '<p class="small">Drive R1 and R2 approximately 25 ft (7.62 m) apart in open yard clear of the pool and neighbor ground-rod earth domes. Record each probe voltage independently. Pass is within 2% (\u2264 2.0%).</p>' +
-      numField('ref.r1_r2_spacing_ft', 'R1 to R2 spacing', 'ft', { locked, note: 'Target about 25 ft (7.62 m).' }) +
+      '<h2>Remote-earth dual-probe</h2>' +
+      numField('ref.r1_r2_spacing_ft', 'R1 to R2 spacing', 'ft', { locked, note: 'Target about 25 ft (7.6 m).' }) +
       numField('ref.v_r1_v', 'V_R1 remote voltage', 'volts', { locked }) +
       numField('ref.v_r2_v', 'V_R2 remote voltage', 'volts', { locked }) +
       '<div class="calc">' + (q.diff_pct.ok ? 'Probe difference ' + q.diff_pct.v.toFixed(2) + '% ' + (q.qualified ? '(within 2.0% \u2014 pass)' : '(over 2.0% \u2014 relocate)') : 'Probe difference: ' + q.diff_pct.why) + '</div>' +
@@ -355,7 +361,7 @@
       numField('ref.lot_spacing_ft', 'Lot spacing', 'ft', { locked }) +
       (q.warning ? '<div class="banner warnban"><div><b>' + (q.lower_bound ? 'Lower bound. ' : '') + '</b>' + esc(q.warning) + '</div></div>' : (q.qualified ? '<div class="banner"><div><b>Dual-probe pass.</b> V_R1 and V_R2 agree within 2%.' + (q.tied ? ' R1 and R2 are recorded as tied together.' : ' Enable the tied-together toggle after jumpering the probes.') + '</div></div>' : '')) +
       textField('ref.notes', 'Reference notes', { locked }) +
-      navBar(vp('taps'), vp('locs'));
+      navBar(vp('clamp'), vp('locs'));
   };
 
   SCREENS.locs = function () {
@@ -381,7 +387,10 @@
     const done = C.pointsWithData(S(), L);
     let h = '<h1>Location ' + esc(L) + '</h1>' + why('loc') +
       textField('loc.' + L + '.desc', 'Description', { placeholder: 'e.g. deep end, by ladder' }) +
-      chips('loc.' + L + '.kind', 'Touch-point type', [{ v: 'centerline', l: 'Centerline' }, { v: 'midspan', l: 'Mid-span deck touch' }, { v: 'water', l: 'Pool water' }, { v: 'handrail', l: 'Handrail' }, { v: 'ladder', l: 'Bonded ladder' }]) +
+      chips('loc.' + L + '.kind', 'Touch-point type', [{ v: 'centerline', l: 'Centerline' }, { v: 'midspan', l: 'Mid-span deck touch' }, { v: 'water', l: 'Pool water' }, { v: 'handrail', l: 'Handrail' }, { v: 'ladder', l: 'Ladder' }]) +
+      chips('loc.' + L + '.bond_state', 'Ladder or rail bond', [{ v: 'bonded', l: 'Bonded' }, { v: 'not_bonded', l: 'Not bonded' }, { v: 'unknown', l: 'Unknown' }]) +
+      '<p class="small">Measurement pairs: Water–remote; Water–deck; Water–handrail; Handrail–deck; Water–ladder; Ladder–deck; Water–light niche; Light niche–deck; Water–skimmer; Water–pump bonding lug; Deck edge–lawn; Pump pad; Spa water–surrounding surface.</p>' +
+      chips('loc.' + L + '.pair', 'Measurement pair', ['Water–remote', 'Water–deck', 'Water–handrail', 'Handrail–deck', 'Water–ladder', 'Ladder–deck', 'Water–light niche', 'Light niche–deck', 'Water–skimmer', 'Water–pump bonding lug', 'Deck edge–lawn', 'Pump pad', 'Spa water–surrounding surface']) +
       (val('loc.' + L + '.wet_t20k_v') ? '<div class="fnote">Wet 20 k\u03a9 check: ' + esc(C.fmtV(Number(val('loc.' + L + '.wet_t20k_v')))) + '</div>' : '') +
       (val('loc.' + L + '.kind') === 'midspan' ? '<div class="fnote">' + esc(C.MIDSPAN_NOTE) + '</div>' : '') +
       '<div class="tlabel">Centerline station presets</div><div class="chips">' + C.CENTERLINE_STATIONS_FT.map(s =>
@@ -423,7 +432,7 @@
     if (pSkip) {
       return h + '<div class="banner skip"><div><b>Point skipped.</b> ' + esc(C.skipText(pSkip)) + '</div><button class="btn" data-unskip="' + pSkip.field + '">Measure anyway</button></div>' + navBar(vp('loc/' + L), '');
     }
-    h += '<div class="grid"><div class="gh">Tap</div><div class="gh">Vsh</div><div class="gh">Current</div>' +
+    h += '<div class="grid"><div class="gh">Tap</div><div class="gh">Vsh</div><div class="gh">Measured shunt current (mA)</div>' +
       '<div class="gl">Voc</div><div class="span2">' + cell(p + '.voc_v', 'volts') + '</div>';
     for (const t of C.tapsFor(S())) h += '<div class="gl' + (t.pool_target ? ' targettap' : '') + '">' + (rotary && t.pos !== undefined ? t.pos + ' \u00b7 ' : '') + t.label + (t.pool_target ? ' \u2605' : '') + '</div>' + cell(p + '.' + t.code + '.vsh_v', 'volts') + cell(p + '.' + t.code + '.i_ma', 'ma');
     h += '<div class="gl">' + (rotary ? '8 \u00b7 ' : '') + '300 \u03a9</div>' + cell(p + '.shunt300_vsh_v', 'volts') + cell(p + '.shunt300_i_ma', 'ma');
@@ -433,7 +442,9 @@
     const tg = c.target.ok ? c.target.word + (rotary ? ' (Pos 7 \u00b7 20 k\u03a9 pool target)' : ' (20 k\u03a9 tap)') : '';
     const selFlags = flagsForKey(c, sel).concat(g.flags);
     const sagLine = g.sag.ok ? '300 \u03a9 sag from 20 k\u03a9: ' + Math.abs(g.sag.v).toFixed(1) + '% drop' : '';
-    h += '<div class="live"><div>' + esc(k20) + '</div>' + (tg ? '<div>' + esc(tg) + '</div>' : '') + (sagLine ? '<div>' + esc(sagLine) + '</div>' : '') + rsLine(c, sel) +
+    const makeSafe = c.voc && c.voc.ok ? C.makeSafeFlag(c.voc.v) : '';
+    if (makeSafe) h += '<div class="banner warnban" id="makeSafeBan"><div><b>' + esc(makeSafe) + '</b> Skip loaded taps with reason Unsafe.</div></div>';
+    h += '<div class="live"><div>' + esc(k20) + '</div>' + (tg ? '<div>' + esc(tg) + '</div>' : '') + '<div>' + esc(C.TARGET_NOTE) + '</div>' + (sagLine ? '<div>' + esc(sagLine) + '</div>' : '') + rsLine(c, sel) +
       (g.high_z || g.sag.ok ? '<div class="warn">High-Z shell: a 300 \u03a9 shunt can sag ~40\u201345% even when 20 k\u03a9 is above 1.0 V. Steel-wall vinyl behaves like gunite.</div>' : '') +
       (selFlags.length ? '<div class="warn">' + selFlags.map(esc).join('<br>') + '</div>' : '') + '</div>';
     h += '<div class="ptbar"><button class="btn small" data-photo="' + L + '" data-dist="' + d + '" data-reading="' + esc(sel) + '">\ud83d\udcf7 Photo</button>' +
@@ -511,19 +522,34 @@
           const r = C.input(S(), rk);
           const rho = r.ok ? C.wennerRho(a, r.v) : null;
           const maxB = C.wennerStakeMaxIn(a);
-          h += numField(rk, 'Line ' + line + ' \u00b7 a = ' + C.fmtFt(a) + ' \u00b7 R', 'ohm', { locked, note: rho && rho.ok ? '\u03c1 = ' + C.fmtRho(rho.rho_ft) : '' }) +
-            numField(bk, 'Line ' + line + ' \u00b7 a = ' + a + ' ft stake depth b', 'in', { locked, note: 'Keep b \u2264 a/20 = ' + C.fmtIn(maxB) + '.' });
+          h += numField(rk, 'Line ' + line + ' · a = ' + C.fmtFt(a) + ' · R', 'ohm', { locked, note: rho && rho.ok ? 'ρ = ' + C.fmtRho(rho.rho_ft) : '' }) +
+            numField(bk, 'Line ' + line + ' · a = ' + a + ' ft stake depth b', 'in', { locked, note: 'Keep b ≤ a/20 = ' + C.fmtIn(maxB) + '.' });
+        }
+        h += numField('gnd.wenner.' + line + '.recip_ohm', 'Line ' + line + ' reciprocal reading (optional)', 'ohm', { locked });
+      }
+      for (const a of C.WENNER_SPACINGS_FT) {
+        const ra = C.input(S(), 'gnd.wenner.A.' + a + '.r_ohm');
+        const rb = C.input(S(), 'gnd.wenner.B.' + a + '.r_ohm');
+        if (ra.ok && rb.ok) {
+          const diff = C.wennerLineDiff(C.wennerRho(a, ra.v).rho_ft, C.wennerRho(a, rb.v).rho_ft);
+          h += '<div class="calc">a = ' + a + ' ft (' + (a * 0.3048).toFixed(2) + ' m) Line A vs Line B: ' + diff.pct.toFixed(1) + '%' + (diff.flag ? ' — over 25%' : '') + '</div>';
         }
       }
     } else {
-      h += numField('gnd.spacing_ft', 'Current probe distance (C)', 'ft', { locked }) +
+      h += '<p class="small">' + esc(C.FOP_TEXT) + '</p>' +
+        numField('gnd.spacing_ft', 'Current probe distance (C)', 'ft', { locked }) +
         numField('gnd.p_dist_ft', 'Potential probe distance (P)', 'ft', { locked }) +
         '<div class="calc">' + esc(pc) + '</div>' +
-        numField('gnd.r_ohm', 'Resistance', 'ohm', { locked });
+        numField('gnd.r_ohm', 'Resistance', 'ohm', { locked }) +
+        numField('gnd.r52_ohm', 'R52 at 52% of current-probe distance', 'ohm', { locked }) +
+        numField('gnd.r62_ohm', 'R62 at 62% of current-probe distance', 'ohm', { locked }) +
+        numField('gnd.r72_ohm', 'R72 at 72% of current-probe distance', 'ohm', { locked });
+      const fop = C.fopDeviation(val('gnd.r52_ohm'), val('gnd.r62_ohm'), val('gnd.r72_ohm'));
+      if (fop.ok) h += '<div class="calc">Largest deviation from the 62% reading: ' + fop.largest_pct.toFixed(1) + '% · ' + (fop.within_3pct ? 'within 3%' : 'over 3% — move the current probe farther out and repeat') + '</div>';
     }
     h += numField('gnd.noise_v', 'Noise voltage', 'volts', { locked }) +
       numField('gnd.freq_hz', 'Test frequency', 'hz', { locked }) +
-      textField('gnd.notes', 'Probe layout notes', { locked }) + navBar(vp('locs'), vp('clamp'));
+      textField('gnd.notes', 'Probe layout notes', { locked }) + navBar(vp('locs'), vp('iso'));
     return h;
   };
   SCREENS.clamp = function () {
@@ -533,11 +559,14 @@
       const r = C.input(S(), 'clamp.' + c.id + '.r_ohm');
       const pass = c.pass_below && r.ok ? (r.v < c.pass_below ? ' PASS (< ' + c.pass_below.toFixed(1) + ' \u03a9)' : ' over ' + c.pass_below.toFixed(1) + ' \u03a9') : '';
       h += numField('clamp.' + c.id + '.r_ohm', c.label + ' resistance', 'ohm', { locked, note: pass });
-      if (c.current) h += numField('clamp.' + c.id + '.i_a', c.label + ' current', 'a', { locked });
+      h += numField('clamp.' + c.id + '.i_a', c.label + ' current', 'a', { locked });
+      const flags = C.clampFlags({ cal_ohm: val('clamp.cal_ohm'), z_ohm: r.ok ? r.v : '', i_a: val('clamp.' + c.id + '.i_a') });
+      if (flags.length) h += '<div class="warn">' + flags.map(esc).join('<br>') + '</div>';
     }
-    h += numField('clamp.loop_r_ohm', 'Loop resistance', 'ohm', { locked }) +
+    h += numField('clamp.cal_ohm', '5 Ω calibration loop', 'ohm', { locked, note: 'Flag outside 4.8–5.2 Ω (VERIFY).' }) +
+      numField('clamp.loop_r_ohm', 'Loop resistance', 'ohm', { locked }) +
       numField('clamp.current_a', 'Leakage current', 'a', { locked }) +
-      textField('clamp.notes', 'Where clamped', { locked }) + navBar(vp('gnd'), vp('iso'));
+      textField('clamp.notes', 'Where clamped', { locked }) + navBar(vp('taps'), vp('ref'));
     return h;
   };
   SCREENS.iso = function () {
@@ -560,7 +589,7 @@
           '<button class="btn" data-photo="ISO" data-dist="" data-reading="' + esc(prefix + '.status') + '">\ud83d\udcf7 Photo of ' + esc(chk.label) + '</button>';
       }
     }
-    h += photoStrip('ISO', '') + textField('iso.notes', 'Isolator and bypass notes', { locked }) + navBar(vp('clamp'), vp('review'));
+    h += photoStrip('ISO', '') + textField('iso.notes', 'Isolator and bypass notes', { locked }) + navBar(vp('gnd'), vp('review'));
     return h;
   };
 
@@ -569,6 +598,11 @@
     const t = C.exportTables(st, { visit_id: V.meta.visit_id, example: V.meta.example });
     const skipped = t.long.filter(r => r.status === 'SKIPPED');
     const flagged = t.points.filter(r => r.check_flags);
+    const makeSafeRows = [];
+    for (const L of C.locations(st)) for (const d of C.pointsWithData(st, L)) {
+      const voc = C.input(st, 'pt.' + L + '.' + d + '.voc_v');
+      if (voc.ok && C.makeSafeFlag(voc.v)) makeSafeRows.push(L + ' · ' + d + ' ft');
+    }
     const adv = t.points.filter(r => r.flags);
     const blanks = t.long.filter(r => r.status === 'BLANK' && /^(pt|tap|ref)\./.test(r.field_key));
     const edited = Object.keys(st.history).filter(k => editCount(k) > 0);
@@ -582,6 +616,7 @@
     h += '<h2>Skipped (' + skipped.length + ' fields)</h2>' + (Object.keys(grp).map(g => '<div class="ritem"><b>' + esc(g) + '</b><span>' + grp[g].length + (grp[g].length === 1 ? ' field: ' : ' fields: ') + esc(Array.from(new Set(grp[g].map(r => r.sheet))).join(', ')) + '</span></div>').join('') || '<p class="small">None.</p>');
     const item = (r, txt) => '<button class="ritem" data-go="' + vp('pt/' + r.point_id + '/' + r.distance_ft) + '"><b>' + esc(r.point_id + ' \u00b7 ' + r.distance_ft + ' ft \u00b7 ' + (C.TAPS.find(x => x.code === r.tap) || {}).label) + '</b><span>' + esc(txt) + '</span></button>';
     h += '<h2>Checks to look at (' + flagged.length + ')</h2>' + (flagged.map(r => item(r, r.check_flags)).join('') || '<p class="small">None.</p>');
+    if (makeSafeRows.length) h += '<div class="banner warnban"><div><b>' + esc(C.MAKE_SAFE_TEXT) + '</b> ' + esc(makeSafeRows.join(', ')) + '. Skip loaded taps with reason Unsafe. The entered reading is kept.</div></div>';
     h += '<details><summary><b>Range and advisory notes (' + adv.length + ' tap rows)</b></summary>' + adv.map(r => item(r, r.flags)).join('') + '</details>';
     h += '<h2>Edited (' + edited.length + ')</h2>' + (edited.map(k => '<button class="ritem" data-go="' + vp('hist/' + encodeURIComponent(k)) + '"><b>' + esc(keyLabel(k)) + '</b><span>' + editCount(k) + (editCount(k) === 1 ? ' edit' : ' edits') + ', now ' + esc(fmtValue(k, /_ma$/.test(k) ? 'ma' : /_v$/.test(k) ? 'volts' : /_ft$/.test(k) ? 'ft' : '') || val(k)) + '</span></button>').join('') || '<p class="small">None.</p>');
     h += '<h2>Blank readings (' + blanks.length + ')</h2>' + (blanks.slice(0, 40).map(r => '<div class="ritem"><b>' + esc(keyLabel(r.field_key)) + '</b></div>').join('') || '<p class="small">None.</p>');
@@ -595,6 +630,21 @@
     h += heatmapButton(true);
     return h + navBar(vp('iso'), vp('export'));
   };
+  function buildEraFlags() {
+    const era = val('site.build_era');
+    const bond = val('site.pool_bonding');
+    if (!era) return '<p class="small">Select a build era to flag the build against its own era and against current code.</p>';
+    let eraFlag = 'Unknown build era: record the era before judging the build.';
+    if (era === 'pre2005') eraFlag = 'Against the build era: pre-2005, no perimeter bonding requirement recorded (NEC: VERIFY in NFPA LiNK).';
+    else if (era === '2005_2007') eraFlag = 'Against the build era: 2005 perimeter bonding introduced (NEC: VERIFY in NFPA LiNK).';
+    else if (era === '2008_2020') eraFlag = 'Against the build era: 2008–2020 ring rule, pending the recorded bond (NEC: VERIFY in NFPA LiNK).';
+    else if (era === 'nec2023_tia') eraFlag = 'Against the build era: NEC 2023 + TIA 70-23-9 (NEC: VERIFY in NFPA LiNK).';
+    let now = 'Against current code: NEC 2023 + TIA 70-23-9 paved perimeter needs a bonded grid or mesh (NEC: VERIFY in NFPA LiNK).';
+    if (bond === 'grid3ft' || bond === 'deck_tied') now = 'Against current code: recorded bond is a grid or tied deck steel. Confirm 680.26(B)(2)(a) (NEC: VERIFY in NFPA LiNK).';
+    if (bond === 'ring8') now = 'Against current code: a #8 ring is allowed only on unpaved areas without direct swimmer access (NEC: VERIFY in NFPA LiNK).';
+    if (bond === 'none' || bond === 'deck_untied') now = 'Against current code: perimeter bond is missing or deck steel is not tied (NEC: VERIFY in NFPA LiNK).';
+    return '<p class="small"><b>Build-era flag:</b> ' + esc(eraFlag) + '</p><p class="small"><b>Current-code flag:</b> ' + esc(now) + '</p>';
+  }
   function soilLib() { return self.FDSoilLibrary || { status: 'DRAFT', zones: [], sources: {}, disclaimer: 'Screening template only. Field Wenner surveys govern final design.' }; }
   function selectField(key, label, options, opts) {
     opts = opts || {};
