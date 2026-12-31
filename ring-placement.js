@@ -41,6 +41,7 @@
     const family = zoneFamily(c.soilZone);
     const variant = c.soilVariant || '3-layer';
     const broken = !!c.brokenRing;
+    const fractured = !!c.fracturedRock;
     if (pool === 'F') return notSolved('fiberglass');
     if (water !== 'fresh') return notSolved('salt water');
     if (scn !== 'ISO') return notSolved('scenario');
@@ -51,21 +52,20 @@
     if (bond === 'paver3' || bond === 'wwm_unb') return notSolved('bonding');
     if (family === 'other') return notSolved('soil zone');
     if (rail && bond !== 'ring') return notSolved('rail bonding');
-    if (variant === '4-layer') return notSolved('soil variant', 'needs a new solve');
-    if (variant === '5-layer') {
-      if (!(family === 'piedmont' && pool === 'G' && deck === 'concrete' && season === 'typ' && placement === 'as-modeled' && modeledRock(c))) {
-        return notSolved('soil geometry', 'needs a new solve');
-      }
+    if (variant === '4-layer' || variant === '5-layer') return notSolved('soil variant', 'needs a new solve');
+    if (!fractured && ((c.soilClay != null && Number(c.soilClay) !== 2.5) || (c.soilRock != null && Number(c.soilRock) !== 25))) {
+      return notSolved('soil geometry', 'needs a new solve');
     }
 
     let cs = '';
     if (broken) {
       if (rail || pool !== 'P' || bond !== 'ring' || deck !== 'concrete' || season !== 'typ' || family !== 'piedmont' || variant !== '3-layer' || placement !== 'as-modeled') return notSolved('broken ring');
       cs = 'C07';
-    } else if (variant === '5-layer') {
+    } else if (fractured) {
+      if (!(family === 'piedmont' && pool === 'G' && deck === 'concrete' && season === 'typ' && placement === 'as-modeled')) return notSolved('fractured rock', 'needs a new solve');
       if (bond === 'ring') cs = 'C14';
       else if (bond === 'grid3' && !rail) cs = 'C15';
-      else return notSolved('soil geometry', 'needs a new solve');
+      else return notSolved('fractured rock', 'needs a new solve');
     } else if (rail) {
       if (deck !== 'concrete' || season !== 'typ' || family !== 'piedmont') return notSolved('rail combination');
       if (pool === 'G') cs = 'C08';

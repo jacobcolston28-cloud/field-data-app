@@ -130,7 +130,7 @@ test('r1 table labels C08 floating rail solved and C15 Meets', () => {
   const c15 = R.rows.filter(r => r.case === 'C15');
   assert.strictEqual(c15.length, 4);
   c15.forEach(r => assert.strictEqual(r.nec_2023, 'Meets NEC 2023 680.26(B)(2)(a) paved-perimeter method (bonded grid/mesh)'));
-  const mapped = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer', soilClay: 2.5, soilRock: 25 }));
+  const mapped = R.mapCase(base({ bond: 'grid3', fracturedRock: true }));
   assert.strictEqual(mapped.case, 'C15');
   assert.match(mapped.row.nec_2023, /^Meets NEC 2023 680\.26/);
 });
@@ -141,9 +141,9 @@ test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () =
   const wet = R.mapCase(base({ soilSeason: 'wet' }));
   assert.strictEqual(wet.case, 'C11');
   assert.strictEqual(wet.row.meter_20k_V, 0.4046);
-  const c15ok = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer', soilClay: 2.5, soilRock: 25 }));
+  const c15ok = R.mapCase(base({ bond: 'grid3', fracturedRock: true, soilClay: 1, soilRock: 40 }));
   assert.strictEqual(c15ok.case, 'C15');
-  const c15bad = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer', soilClay: 1, soilRock: 25 }));
+  const c15bad = R.mapCase(base({ bond: 'grid3', soilClay: 1, soilRock: 25 }));
   assert.strictEqual(c15bad.status, 'not_solved');
   assert.strictEqual(c15bad.note, 'needs a new solve');
   const railGrid = R.mapCase(base({ bond: 'grid3', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
@@ -151,10 +151,30 @@ test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () =
   const c07 = R.mapCase(base({ pool: 'P', brokenRing: true }));
   assert.strictEqual(c07.case, 'C07');
   assert.strictEqual(c07.row.meter_20k_V, 1.9345);
-  const c14 = R.mapCase(base({ soilVariant: '5-layer', soilClay: 2.5, soilRock: 25, rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
+  const c14 = R.mapCase(base({ fracturedRock: true, rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
   assert.strictEqual(c14.case, 'C14');
   assert.strictEqual(c14.row.mA_p5, 0.451);
   assert.strictEqual(c14.row.mA_p50, 0.3477);
+  const reached = new Set();
+  const pools = ['G', 'S', 'P'];
+  const bonds = ['ring', 'grid3', 'wwm_bond'];
+  const decks = ['concrete', 'paver'];
+  const seasons = ['typ', 'dry', 'wet'];
+  const zones = ['GA-PIEDMONT', 'GA-BLUE-RIDGE', 'GA-COASTAL-PLAIN', 'MI-SAGINAW-VALLEY', 'CA-SACRAMENTO-VALLEY'];
+  const places = ['as-modeled', 'a_deck', 'b_soil', 'c_both'];
+  const points = ['v5_point_3ft_from_water', 'shell_point_3ft_from_shell', 'floating_handrail'];
+  const paths = ['water_to_deck_hand_on_deck', 'on_deck_hand_in_water', 'in_water_hand_to_rail', 'all'];
+  for (const pool of pools) for (const bond of bonds) for (const deck of decks) for (const season of seasons) {
+    for (const soilZone of zones) for (const ringPlacement of places) for (const rail of [false, true]) {
+      for (const brokenRing of [false, true]) for (const fracturedRock of [false, true]) {
+        for (const touchPoint of points) for (const touchPath of paths) {
+          const hit = R.mapCase(base({ pool, bond, deck, season, soilZone, ringPlacement, rail, brokenRing, fracturedRock, touchPoint, touchPath }));
+          if (hit.row) reached.add([hit.row.case, hit.row.ring_placement, hit.row.point, hit.row.path].join('|'));
+        }
+      }
+    }
+  }
+  assert.strictEqual(reached.size, 105);
   const scaled = R.mapCase(base({ cust: 0.5 }));
   const once = Math.round(0.471 * ((3.12 + 0.5) / 3.12) * 10000) / 10000;
   assert.strictEqual(scaled.meter_V, once);
