@@ -31,7 +31,13 @@
   .sl .lab b{color:var(--accent)}
   input[type=range]{width:100%;margin:1px 0}
   select{width:100%;padding:3px;font-size:12.5px}
-  #soilState,#soilZone,#soilSeason,#soilVariant,#soilClay,#soilRock{width:100%;padding:6px;font-size:13px;margin:3px 0 6px}
+  #soilState,#soilZone,#soilSeason,#soilVariant,#soilClay,#soilRock,#ringPlacement,#touchPoint,#touchPath{width:100%;padding:6px;font-size:13px;margin:3px 0 6px}
+  #touchReadout{font-size:12px;line-height:1.4;margin-top:4px}
+  #touchReadout .ma{font-weight:800;padding:1px 6px;border-radius:3px}
+  #touchReadout .ma.low{background:#e6e8ee;color:#243044}
+  #touchReadout .ma.mid{background:#fff3cd;color:#7a5600}
+  #touchReadout .ma.high{background:#f8d0cd;color:#8f1212}
+  #touchReadout details{margin-top:4px;font-size:11px;color:#3b4654}
   .soilbadge{display:inline-block;font-weight:700;font-size:11px;padding:1px 6px;border-radius:3px;margin:0 4px 4px 0}
   .soilbadge.draft{background:#f2b705;color:#1b2430}
   .soilbadge.strong{background:#d9f2e3;color:#146c36}
@@ -262,6 +268,23 @@
       <label class="opt"><input type="radio" name="bond" value="wwm_bond">Full-Slab (0&ndash;8 ft) Bonded 6&times;6 in Welded Steel Mesh</label>
       <label class="opt"><input type="radio" name="bond" value="wwm_unb">UNBONDED Full-Slab 6&times;6 in WWM (#8 Ring Only &ndash; Trap)</label>
       <label class="opt" style="margin-top:4px"><input type="checkbox" id="rail">Unbonded Handrail / Ladder Touch Fault</label>
+    </fieldset>
+    <fieldset id="ringPlaceBox"><legend>2b &middot; Ring Placement &amp; Touch Readout (DRAFT)</legend>
+      <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values from the solved ring-placement cases. Values are shown exactly as solved.</div>
+      <div id="ringPlacementWrap">
+        <label class="opt" for="ringPlacement">Ring placement</label>
+        <select id="ringPlacement">
+          <option value="as-modeled" selected>As modeled</option>
+          <option value="a_deck">Cast in deck</option>
+          <option value="b_soil">Below grade in soil (NEC 4-6 in below subgrade)</option>
+          <option value="c_both">Both rings tied</option>
+        </select>
+      </div>
+      <label class="opt" for="touchPoint">Touch point</label>
+      <select id="touchPoint"></select>
+      <label class="opt" for="touchPath">Contact path</label>
+      <select id="touchPath"></select>
+      <div id="touchReadout" class="hint">Select a ring case to see the meter reading and shock current.</div>
     </fieldset>
     <fieldset><legend>3 &middot; Deck & Water</legend>
       <div class="row">
@@ -2243,7 +2266,123 @@ function v6Panels(){
 
 </script>
 <script src="../soil-library.js"></script>
+<script src="../ring-placement.js"></script>
 <script src="../core.js"></script>
+<script>
+(function(){
+  const PLACE = {
+    "as-modeled":"As modeled",
+    "a_deck":"Cast in deck",
+    "b_soil":"Below grade in soil (NEC 4-6 in / 102-152 mm below subgrade)",
+    "c_both":"Both rings tied"
+  };
+  const POINT = {
+    v5_point: "v5 point",
+    shell_3ft: "3 ft (0.91 m) from the shell",
+    floating_handrail: "Floating handrail"
+  };
+  const PATH = {
+    water_to_deck: "Water to deck",
+    wet_foot_on_deck: "Wet foot on deck",
+    in_water_hand_to_rail: "In-water hand-to-rail"
+  };
+  function data(){ return self.FDRingPlacement || {touch_points:[], status:"DRAFT"}; }
+  function pool(){ const el=document.querySelector('input[name=pool]:checked'); return el ? el.value : "G"; }
+  function bond(){ const el=document.querySelector('input[name=bond]:checked'); return el ? el.value : "ring"; }
+  function railOn(){ const el=document.getElementById("rail"); return !!(el && el.checked); }
+  function activeCase(){
+    if(railOn()){
+      if(pool()==="G") return "C08";
+      if(pool()==="P") return "C09";
+      return "C14";
+    }
+    if(bond()!=="ring") return "";
+    if(pool()==="G") return "C01";
+    if(pool()==="P") return "C03";
+    return "";
+  }
+  function rowsFor(cs, placement){
+    return data().touch_points.filter(t => t.case===cs && t.placement===placement);
+  }
+  function fillSelect(sel, values, labels, keep){
+    const cur = keep && values.indexOf(sel.value)>=0 ? sel.value : values[0];
+    sel.innerHTML = values.map(v => '<option value="'+v+'">'+(labels[v]||v)+'</option>').join("");
+    if(cur) sel.value = cur;
+  }
+  function maClass(v){
+    if(v < 0.5) return "low";
+    if(v <= 1) return "mid";
+    return "high";
+  }
+  function maWord(v){
+    if(v < 0.5) return "below 0.5 mA";
+    if(v <= 1) return "0.5 to 1 mA";
+    return "above 1 mA";
+  }
+  function basisNote(b){
+    const s = String(b||"");
+    if(/finest/i.test(s) && /Zs assumed/i.test(s)) return "finest mesh; Z_s assumed";
+    if(/scaled estimate/i.test(s) && /Zs assumed/i.test(s)) return "scaled estimate; Z_s assumed";
+    if(/finest/i.test(s)) return "finest mesh";
+    if(/scaled/i.test(s)) return "scaled estimate";
+    return s.replace(/Zs/g, "Z_s");
+  }
+  function renderTouch(){
+    const cs = activeCase();
+    const placeWrap = document.getElementById("ringPlacementWrap");
+    const placeSel = document.getElementById("ringPlacement");
+    const pointSel = document.getElementById("touchPoint");
+    const pathSel = document.getElementById("touchPath");
+    const out = document.getElementById("touchReadout");
+    if(!cs){
+      placeWrap.style.display = "none";
+      pointSel.innerHTML = "";
+      pathSel.innerHTML = "";
+      out.innerHTML = "<b>DRAFT.</b> Ring placement readout is available for the gunite ring case, the polymer ring case, and the handrail cases.";
+      return;
+    }
+    const handrail = cs==="C08" || cs==="C09" || cs==="C14";
+    placeWrap.style.display = handrail ? "none" : "block";
+    const placement = handrail ? "as-modeled" : (placeSel.value || "as-modeled");
+    const rows = rowsFor(cs, placement);
+    const points = [];
+    rows.forEach(r => { if(points.indexOf(r.point)<0) points.push(r.point); });
+    fillSelect(pointSel, points, POINT, true);
+    const pathRows = rows.filter(r => r.point === pointSel.value);
+    const paths = [];
+    pathRows.forEach(r => { if(paths.indexOf(r.path)<0) paths.push(r.path); });
+    fillSelect(pathSel, paths, PATH, true);
+    const row = pathRows.find(r => r.path === pathSel.value) || pathRows[0];
+    if(!row){ out.textContent = "No DRAFT readout for this selection."; return; }
+    const src = (row.source_tags||[]).map(s => "<div>"+s+"</div>").join("");
+    out.innerHTML =
+      "<b>DRAFT</b> · "+cs+" · "+(PLACE[placement]||placement)+"<br>"+
+      "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
+      "Meter reading on the 20 kΩ tap: <b>"+row.meter_V_20k+" V</b><br>"+
+      "Open-circuit voltage: <b>"+row.Voc+" V</b><br>"+
+      "Contact path: <b>"+(PATH[row.path]||row.path)+"</b><br>"+
+      "Body resistance: <b>"+row.Rbody_5+" Ω</b> at 5% · <b>"+row.Rbody_50+" Ω</b> at 50%<br>"+
+      "Voltage across the body: <b>"+row.Vbody_5+" V</b> at 5% · <b>"+row.Vbody_50+" V</b> at 50%<br>"+
+      "Shock current: <span class=\"ma "+maClass(row.mA_5)+"\">"+row.mA_5+" mA</span> at 5% ("+maWord(row.mA_5)+") · "+
+      "<span class=\"ma "+maClass(row.mA_50)+"\">"+row.mA_50+" mA</span> at 50% ("+maWord(row.mA_50)+")<br>"+
+      "Basis: "+basisNote(row.basis)+
+      "<details><summary>Sources</summary>"+src+"</details>";
+  }
+  function bindTouch(){
+    ["ringPlacement","touchPoint","touchPath"].forEach(id => {
+      const el = document.getElementById(id);
+      if(el) el.addEventListener("change", renderTouch);
+    });
+    document.querySelectorAll('input[name=pool], input[name=bond], #rail').forEach(el => {
+      el.addEventListener("change", renderTouch);
+      el.addEventListener("input", renderTouch);
+    });
+    renderTouch();
+  }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindTouch);
+  else bindTouch();
+})();
+</script>
 <script>
 (function(){
   function lib(){ return self.FDSoilLibrary || {zones:[], sources:{}, disclaimer:"Screening template only. Field Wenner surveys govern final design.", status:"DRAFT"}; }
