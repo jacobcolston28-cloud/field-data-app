@@ -18,7 +18,7 @@ function lib() {
 }
 
 test('app version is 0.1.7-draft and soil library path is set', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.8-draft');
+  assert.strictEqual(C.APP_VERSION, '0.1.9-draft');
   assert.strictEqual(C.SOIL_LIBRARY_JS, 'soil-library.js');
 });
 
@@ -97,7 +97,7 @@ test('both apps expose State and Zone pull-downs, DRAFT label, and offline cache
   assert.match(heat, /Wenner surveys govern final design/);
   assert.ok(!/pending math check/i.test(heat));
   assert.ok(!/pending math check/i.test(app));
-  assert.match(sw, /fd-shell-0\.1\.8-draft-b1/);
+  assert.match(sw, /fd-shell-0\.1\.9-draft-b2/);
   assert.match(sw, /soil-library\.js/);
 });
 

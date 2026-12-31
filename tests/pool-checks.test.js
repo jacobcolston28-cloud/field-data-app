@@ -17,7 +17,7 @@ function stateFrom(pairs) {
 }
 
 test('app version is 0.1.7-draft', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.8-draft');
+  assert.strictEqual(C.APP_VERSION, '0.1.9-draft');
 });
 test('field guide PDF path is the offline docs hook', () => {
   assert.strictEqual(C.FIELD_GUIDE_PDF, 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf');

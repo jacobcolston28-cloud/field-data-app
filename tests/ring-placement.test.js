@@ -1,4 +1,4 @@
-/* Node tests for DRAFT ring-placement readout values. Run: node tests/ring-placement.test.js */
+/* Node tests for the DRAFT lookup readout. Run: node tests/ring-placement.test.js */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -12,53 +12,124 @@ function test(name, fn) {
   catch (e) { console.error('FAIL  ' + name); console.error(e && e.stack || e); process.exitCode = 1; }
 }
 
-function row(caseId, placement, point, pathName) {
-  return R.touch_points.find(t => t.case === caseId && t.placement === placement && t.point === point && t.path === pathName);
+function base(extra) {
+  return Object.assign({
+    pool: 'G', bond: 'ring', deck: 'concrete', water: 'fresh', scn: 'ISO', season: 'typ',
+    rail: false, ringPlacement: 'as-modeled', soilZone: 'GA-PIEDMONT', soilVariant: '3-layer',
+    custKind: 'nev', cust: 0, nb: 28, ref: 98, shunt: '20000',
+    touchPoint: 'v5_point_3ft_from_water', touchPath: 'water_to_deck_hand_on_deck',
+  }, extra || {});
 }
 
-test('app version is 0.1.8-draft', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.8-draft');
-});
-
-test('ring placement library is DRAFT and keeps exact JSON touch-point values', () => {
+test('app version is 0.1.9-draft and lookup table has 105 DRAFT rows', () => {
+  assert.strictEqual(C.APP_VERSION, '0.1.9-draft');
   assert.strictEqual(R.status, 'DRAFT');
-  const a = row('C01', 'as-modeled', 'v5_point', 'water_to_deck');
-  assert.strictEqual(a.meter_V_20k, 0.44023);
-  assert.strictEqual(a.Voc, 0.44172);
-  assert.strictEqual(a.Rbody_5, 1051.56);
-  assert.strictEqual(a.mA_5, 0.4179);
-  assert.strictEqual(a.mA_50, 0.2749);
-  const b = row('C01', 'b_soil', 'shell_3ft', 'wet_foot_on_deck');
-  assert.strictEqual(b.meter_V_20k, 0.67462);
-  assert.strictEqual(b.Voc, 0.67702);
-  assert.strictEqual(b.mA_5, 0.6511);
-  const c = row('C03', 'as-modeled', 'v5_point', 'water_to_deck');
-  assert.strictEqual(c.meter_V_20k, 0.9447);
-  assert.strictEqual(c.Voc, 0.96063);
-  assert.strictEqual(c.mA_5, 0.422);
-  const d = row('C03', 'b_soil', 'shell_3ft', 'water_to_deck');
-  assert.strictEqual(d.meter_V_20k, 1.32544);
-  assert.strictEqual(d.mA_5, 0.5896);
-  const rail = row('C09', 'as-modeled', 'floating_handrail', 'in_water_hand_to_rail');
-  assert.strictEqual(rail.meter_V_20k, 0.55601);
-  assert.strictEqual(rail.mA_5, 1.1371);
-  assert.match(rail.basis, /scaled estimate/);
+  assert.strictEqual(R.rows.length, 105);
 });
 
-test('heat map exposes ring placement pull-down and readout, cache bumped', () => {
+test('lookup uses corrected table values, including the lower C09 rail current', () => {
+  const c01 = R.mapCase(base());
+  assert.strictEqual(c01.status, 'solved');
+  assert.strictEqual(c01.row.meter_20k_V, 0.471);
+  assert.strictEqual(c01.row.Vbody_p5_V, 0.327);
+  assert.strictEqual(c01.row.Vperson_incl_contact_p5_V, 0.4702);
+  const rail = R.mapCase(base({ pool: 'P', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
+  assert.strictEqual(rail.row.mA_p5, 0.777);
+  assert.ok(rail.row.mA_p5 < 1.137);
+  assert.strictEqual(rail.status, 'estimate');
+  assert.strictEqual(rail.label, 'estimate');
+});
+
+test('estimate and scaled labels follow table basis and NEV amplitude only', () => {
+  const solved = R.mapCase(base());
+  assert.strictEqual(solved.status, 'solved');
+  assert.strictEqual(solved.label, 'solved');
+  assert.strictEqual(solved.row.estimate_flag, 'R');
+  const nev = R.mapCase(base({ cust: 0.5 }));
+  assert.strictEqual(nev.status, 'scaled');
+  assert.strictEqual(nev.label, 'scaled');
+  const paver = R.mapCase(base({ deck: 'paver' }));
+  assert.strictEqual(paver.case, 'C10');
+  assert.strictEqual(paver.status, 'estimate');
+  assert.strictEqual(paver.label, 'estimate');
+  assert.ok(!/scaled/.test(paver.label));
+  const paverNev = R.mapCase(base({ deck: 'paver', cust: 0.5 }));
+  assert.strictEqual(paverNev.status, 'estimate_scaled');
+  assert.strictEqual(paverNev.label, 'estimate, scaled');
+  const vinyl = R.mapCase(base({ pool: 'S' }));
+  assert.strictEqual(vinyl.case, 'C02');
+  assert.strictEqual(vinyl.label, 'estimate');
+  const place = R.mapCase(base({ ringPlacement: 'a_deck' }));
+  assert.strictEqual(place.status, 'estimate');
+  assert.strictEqual(place.label, 'estimate');
+});
+
+test('cycling controls yields a matching table row, an estimate, a scaled value, or Not solved', () => {
+  const pools = ['G', 'S', 'P', 'F'];
+  const bonds = ['ring', 'grid3', 'paver3', 'wwm_bond', 'wwm_unb'];
+  const decks = ['concrete', 'paver'];
+  const waters = ['fresh', 'salt'];
+  const scns = ['ISO', 'H180', 'S1', 'S2', 'S4', 'S5'];
+  const seasons = ['typ', 'low', 'dry', 'wet'];
+  let checked = 0;
+  for (const pool of pools) for (const bond of bonds) for (const deck of decks) for (const water of waters) {
+    for (const scn of scns) for (const season of seasons) {
+      const result = R.mapCase(base({ pool, bond, deck, water, scn, season }));
+      checked++;
+      if (result.status === 'not_solved') {
+        assert.strictEqual(result.message, 'Not solved for this combination');
+        continue;
+      }
+      assert.ok(result.status === 'solved' || result.status === 'estimate' || result.status === 'scaled' || result.status === 'estimate_scaled');
+      assert.ok(result.row);
+      const hit = R.rows.find(r => r.case === result.row.case && r.ring_placement === result.row.ring_placement && r.point === result.row.point && r.path === result.row.path);
+      assert.ok(hit, 'readout row must exist in the table');
+      assert.strictEqual(result.row.meter_20k_V, hit.meter_20k_V);
+      assert.strictEqual(result.meter_V, hit.meter_20k_V);
+      if (hit.estimate_flag === 'E') assert.strictEqual(result.label, 'estimate');
+      else assert.ok(result.label === 'solved' || result.label === 'scaled');
+    }
+  }
+  assert.ok(checked > 100);
+  const scaled = R.mapCase(base({ cust: 0.5 }));
+  assert.strictEqual(scaled.status, 'scaled');
+  assert.strictEqual(scaled.label, 'scaled');
+  assert.ok(scaled.meter_V > scaled.row.meter_20k_V);
+  assert.strictEqual(scaled.Rbody_p5_ohm, scaled.row.Rbody_p5_ohm);
+  const shunt = R.mapCase(base({ shunt: '300' }));
+  assert.strictEqual(shunt.meter_V, shunt.row.meter_300ohm_V);
+});
+
+test('heat map readout follows live controls and cache is bumped', () => {
   const heat = fs.readFileSync(path.join(__dirname, '..', 'docs', 'pool-heatmap.html'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   assert.match(heat, /id="ringPlacement"/);
-  assert.match(heat, /id="touchPoint"/);
-  assert.match(heat, /id="touchReadout"/);
-  assert.match(heat, /ring-placement\.js/);
-  assert.match(heat, /Cast in deck/);
-  assert.match(heat, /Below grade in soil/);
-  assert.match(heat, /Both rings tied/);
-  assert.match(heat, /in-water hand-to-rail|In-water hand-to-rail/);
-  assert.ok(!/ring_placement_summary\.md/.test(heat));
-  assert.match(sw, /fd-shell-0\.1\.8-draft-b1/);
-  assert.match(sw, /ring-placement\.js/);
+  assert.match(heat, /id="touchShunt"/);
+  assert.match(heat, /Voltage across body \+ contact/);
+  assert.match(heat, /Not solved for this combination/);
+  assert.match(heat, /result\.label/);
+  assert.match(heat, /labeled estimate/);
+  assert.match(heat, /S = solved, R = Richardson-extrapolated, E = estimate, U = below mesh noise/);
+  assert.match(heat, /Changing geometry, shell, deck or soil needs a new solve; only the NEV amplitude is scaled/);
+  assert.match(heat, /Basis:/);
+  assert.match(heat, /name=deck/);
+  assert.match(heat, /mapCase/);
+  assert.match(sw, /fd-shell-0\.1\.9-draft-b2/);
+});
+
+test('r1 table labels C08 floating rail solved and C15 Meets', () => {
+  const rail = R.mapCase(base({ pool: 'G', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
+  assert.strictEqual(rail.case, 'C08');
+  assert.strictEqual(rail.row.estimate_flag, 'S');
+  assert.strictEqual(rail.label, 'solved');
+  assert.match(rail.row.basis, /finest local mesh solve/);
+  assert.strictEqual(rail.row.mA_p5, 0.5401);
+  const c15 = R.rows.filter(r => r.case === 'C15');
+  assert.strictEqual(c15.length, 4);
+  c15.forEach(r => assert.strictEqual(r.nec_2023, 'Meets NEC 2023 680.26(B)(2)(a) paved-perimeter method (bonded grid/mesh)'));
+  const mapped = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer' }));
+  assert.strictEqual(mapped.case, 'C15');
+  assert.match(mapped.row.nec_2023, /^Meets NEC 2023 680\.26/);
 });
 
 if (!process.exitCode) console.log('\n' + passed + ' tests passed');

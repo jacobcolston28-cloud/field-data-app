@@ -41,7 +41,7 @@ function memoryStorage(seed) {
 }
 
 test('app version is 0.1.7-draft and heatmap path is set', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.8-draft');
+  assert.strictEqual(C.APP_VERSION, '0.1.9-draft');
   assert.strictEqual(C.HEATMAP_HTML, 'docs/pool-heatmap.html');
 });
 
@@ -187,7 +187,7 @@ test('heatmap back-link uses ../index.html?visit= from docs/pool-heatmap.html', 
   assert.match(app, /persistHeatmapHandoff|fieldDataApp\.heatmapHandoff/);
   assert.match(app, /parseVisitDeepLink|visit=/);
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-  assert.match(sw, /fd-shell-0\.1\.8-draft-b1/);
+  assert.match(sw, /fd-shell-0\.1\.9-draft-b2/);
   assert.match(sw, /docs\/pool-heatmap\.html/);
   assert.match(sw, /docs\/Pool_Shock_Site_Field_Testing_Guide\.pdf/);
 });
