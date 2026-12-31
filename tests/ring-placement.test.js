@@ -21,8 +21,8 @@ function base(extra) {
   }, extra || {});
 }
 
-test('app version is 0.1.10-draft and lookup table has 105 DRAFT rows', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.10-draft');
+test('app version is 0.1.11-draft and lookup table has 105 DRAFT rows', () => {
+  assert.strictEqual(C.APP_VERSION, '0.1.11-draft');
   assert.strictEqual(R.status, 'DRAFT');
   assert.strictEqual(R.rows.length, 105);
 });
@@ -81,15 +81,17 @@ test('cycling controls yields a matching table row, an estimate, a scaled value,
         assert.strictEqual(result.message, 'Not solved for this combination');
         continue;
       }
-      assert.ok(result.status === 'solved' || result.status === 'estimate' || result.status === 'scaled' || result.status === 'estimate_scaled');
+      assert.ok(result.status === 'solved' || result.status === 'estimate' || result.status === 'scaled' || result.status === 'estimate_scaled' || result.status === 'bounding');
       assert.ok(result.row);
-      const hit = R.rows.find(r => r.case === result.row.case && r.ring_placement === result.row.ring_placement && r.point === result.row.point && r.path === result.row.path);
+      const table = R.rows.concat(R.batchRows());
+      const hit = table.find(r => r.case === result.row.case && r.ring_placement === result.row.ring_placement && r.point === result.row.point && r.path === result.row.path);
       assert.ok(hit, 'readout row must exist in the table');
       assert.strictEqual(result.row.meter_20k_V, hit.meter_20k_V);
       assert.strictEqual(result.meter_V, hit.meter_20k_V);
       if (hit.estimate_flag === 'E') assert.strictEqual(result.label, 'estimate');
       else if (hit.estimate_flag === 'U') assert.ok(/below mesh noise/.test(result.label));
       else if (hit.estimate_flag === 'R') assert.ok(/Richardson headline/.test(result.label));
+      else if (hit.estimate_flag === 'B') assert.strictEqual(result.label, 'bounding only');
       else assert.ok(result.label === 'solved' || result.label === 'scaled');
     }
   }
@@ -117,7 +119,7 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.match(sw, /fd-shell-0\.1\.10-draft-b2/);
+  assert.match(sw, /fd-shell-0\.1\.11-draft-b1/);
 });
 
 test('r1 table labels C08 floating rail solved and C15 Meets', () => {
@@ -176,7 +178,9 @@ test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () =
       }
     }
   }
-  assert.strictEqual(reached.size, 105);
+  const revc = new Set(R.rows.map(r => [r.case, r.ring_placement, r.point, r.path].join('|')));
+  revc.forEach(key => assert.ok(reached.has(key), 'missing Rev C row ' + key));
+  assert.strictEqual(revc.size, 105);
   const scaled = R.mapCase(base({ cust: 0.5 }));
   const once = Math.round(0.471 * ((3.12 + 0.5) / 3.12) * 10000) / 10000;
   assert.strictEqual(scaled.meter_V, once);

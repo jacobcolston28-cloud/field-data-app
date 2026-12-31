@@ -28,7 +28,131 @@
   function modeledRock(c) {
     return Number(c.soilClay == null ? 2.5 : c.soilClay) === 2.5 && Number(c.soilRock == null ? 25 : c.soilRock) === 25;
   }
+  function batchRows() {
+    const pack = (typeof self !== 'undefined' && self.FDLookupBatch2) || (typeof global !== 'undefined' && global.FDLookupBatch2) || null;
+    if (pack && pack.rows) return pack.rows;
+    try { return require('./lookup-batch2.js').rows; } catch (e) { return []; }
+  }
+  function packResult(row, c, cs) {
+    const extra = (c.custKind === 'nev') ? Number(c.cust || 0) : 0;
+    const scale = extra > 0 ? (ISO_NEV_V + extra) / ISO_NEV_V : 1;
+    const flag = row.estimate_flag;
+    const isEstimate = flag === 'E';
+    const amplitudeScaled = scale !== 1;
+    let status = 'solved';
+    let label = flag === 'R' ? 'Richardson headline' : (flag === 'U' ? 'below mesh noise' : (flag === 'B' ? 'bounding only' : 'solved'));
+    if (flag === 'B') { status = 'bounding'; label = 'bounding only'; }
+    else if (isEstimate && amplitudeScaled) { status = 'estimate_scaled'; label = 'estimate, scaled'; }
+    else if (isEstimate) { status = 'estimate'; label = 'estimate'; }
+    else if (amplitudeScaled) { status = 'scaled'; label = 'scaled'; }
+    const shunt = String(c.shunt || '20000');
+    const meterField = SHUNT_FIELD[shunt] || 'meter_20k_V';
+    const belowNoise = flag === 'U' && (Number(row.meter_20k_V) === 0 || row.mA_p5 == null);
+    function sv(v) {
+      if (v == null || !isFinite(v)) return belowNoise ? 0 : v;
+      return scale === 1 ? v : Math.round(v * scale * 10000) / 10000;
+    }
+    const meter = row[meterField];
+    return {
+      status: status,
+      label: label,
+      case: cs,
+      row: row,
+      scale: scale,
+      shunt: shunt,
+      belowNoise: belowNoise,
+      bounding: flag === 'B',
+      meter_V: meter == null ? (belowNoise ? 0 : meter) : sv(meter),
+      Voc_V: sv(row.Voc_V),
+      Vbody_p5_V: sv(row.Vbody_p5_V),
+      Vbody_p50_V: sv(row.Vbody_p50_V),
+      Vperson_p5_V: sv(row.Vperson_incl_contact_p5_V),
+      Vperson_p50_V: sv(row.Vperson_incl_contact_p50_V),
+      mA_p5: belowNoise ? null : sv(row.mA_p5),
+      mA_p50: belowNoise ? null : sv(row.mA_p50),
+      Rbody_p5_ohm: row.Rbody_p5_ohm,
+      Rbody_p50_ohm: row.Rbody_p50_ohm
+    };
+  }
+  function mapBatch2(c) {
+    c = c || {};
+    const pool = c.pool || 'G';
+    const bond = c.bond || 'ring';
+    const deck = c.deck || 'paver';
+    const water = c.water || 'fresh';
+    const scn = c.scn || 'ISO';
+    const season = lookupSeason(c);
+    const family = zoneFamily(c.soilZone);
+    const variant = c.soilVariant || '3-layer';
+    const placement = c.ringPlacement || 'as-modeled';
+    if (scn !== 'ISO') return null;
+    if (family !== 'piedmont' || variant !== '3-layer') return null;
+    if (c.custKind === 'deck' && Number(c.cust || 0) > 0) return null;
+    if (c.nb != null && Number(c.nb) !== 28) return null;
+    if (c.ref != null && Number(c.ref) !== 98) return null;
+    if (c.rail || c.fracturedRock) return null;
+    if (placement !== 'as-modeled' && !c.partialRing && bond !== 'paver3') return null;
+    let cs = '';
+    let place = 'as-modeled';
+    if (c.missingWaterBond) {
+      if (bond !== 'ring' || deck !== 'concrete' || water !== 'fresh' || season !== 'typ' || c.brokenRing || c.partialRing || c.unbondedMetal) return null;
+      if (pool === 'G') cs = 'B01';
+      else if (pool === 'P') cs = 'B02';
+      else return null;
+    } else if (c.partialRing) {
+      if (bond !== 'ring' || deck !== 'concrete' || water !== 'fresh' || season !== 'typ' || c.brokenRing || c.unbondedMetal) return null;
+      if (pool === 'G') cs = 'B12';
+      else if (pool === 'P') cs = c.partialFine ? 'B13_fine' : 'B13';
+      else return null;
+      place = 'partial_ring';
+    } else if (c.unbondedMetal) {
+      if (bond !== 'ring' || deck !== 'concrete' || water !== 'fresh' || season !== 'typ' || c.brokenRing) return null;
+      if (pool === 'G') cs = 'B14';
+      else if (pool === 'P') cs = 'B15';
+      else return null;
+    } else if (c.brokenRing && pool === 'G') {
+      if (bond !== 'ring' || deck !== 'concrete' || water !== 'fresh' || season !== 'typ') return null;
+      cs = 'B09';
+    } else if (bond === 'paver3') {
+      if (deck !== 'paver' || water !== 'fresh' || season !== 'typ') return null;
+      if (pool === 'G') cs = 'B10';
+      else if (pool === 'P') cs = 'B11';
+      else return null;
+      place = 'grid_under_paver';
+    } else if (water === 'salt') {
+      if (bond !== 'ring' || deck !== 'concrete' || season !== 'typ' || c.brokenRing) return null;
+      if (pool === 'G') cs = 'B04';
+      else if (pool === 'P') cs = 'B05';
+      else return null;
+    } else if (bond === 'ring' && deck === 'paver' && pool === 'P' && water === 'fresh' && season === 'typ' && !c.brokenRing) {
+      cs = 'B03';
+    } else if (bond === 'ring' && deck === 'concrete' && pool === 'P' && water === 'fresh' && season === 'dry' && !c.brokenRing) {
+      cs = 'B06';
+    } else if (bond === 'ring' && deck === 'concrete' && water === 'fresh' && season === 'low' && !c.brokenRing) {
+      if (pool === 'G') cs = 'B07';
+      else if (pool === 'P') cs = 'B08';
+      else return null;
+    } else return null;
+    const point = c.touchPoint || 'v5_point_3ft_from_water';
+    const path = c.touchPath || 'water_to_deck_hand_on_deck';
+    const row = batchRows().find(r => r.case === cs && r.ring_placement === place && r.point === point && (r.path === path || r.path === 'all'));
+    if (!row) return notSolved('no batch 2 row');
+    return packResult(row, c, cs);
+  }
   function mapCase(c) {
+    c = c || {};
+    if (c.missingWaterBond || c.partialRing || c.unbondedMetal) {
+      const forced = mapBatch2(c);
+      if (forced) return forced;
+      return notSolved('batch 2 defect');
+    }
+    const primary = mapRevC(c);
+    if (primary && primary.status !== 'not_solved') return primary;
+    const batch = mapBatch2(c);
+    if (batch) return batch;
+    return primary;
+  }
+  function mapRevC(c) {
     c = c || {};
     const pool = c.pool || 'G';
     const bond = c.bond || 'ring';
@@ -121,46 +245,10 @@
     const row = DATA.rows.find(r => r.case === cs && r.ring_placement === place && r.point === point && (r.path === path || r.path === 'all'));
     if (!row) return notSolved('no row');
 
-    const extra = (c.custKind === 'nev') ? Number(c.cust || 0) : 0;
-    const scale = extra > 0 ? (ISO_NEV_V + extra) / ISO_NEV_V : 1;
-    const flag = row.estimate_flag;
-    const isEstimate = flag === 'E';
-    const amplitudeScaled = scale !== 1;
-    let status = 'solved';
-    let label = flag === 'R' ? 'Richardson headline' : (flag === 'U' ? 'below mesh noise' : 'solved');
-    if (isEstimate && amplitudeScaled) { status = 'estimate_scaled'; label = 'estimate, scaled'; }
-    else if (isEstimate) { status = 'estimate'; label = 'estimate'; }
-    else if (amplitudeScaled) { status = 'scaled'; label = 'scaled'; }
-    const shunt = String(c.shunt || '20000');
-    const meterField = SHUNT_FIELD[shunt] || 'meter_20k_V';
-    const belowNoise = flag === 'U' && (row.meter_20k_V === 0 || row.mA_p5 == null);
-    function sv(v) {
-      if (v == null || !isFinite(v)) return belowNoise ? 0 : v;
-      return scale === 1 ? v : Math.round(v * scale * 10000) / 10000;
-    }
-    const meter = row[meterField];
-    return {
-      status: status,
-      label: label,
-      case: cs,
-      row: row,
-      scale: scale,
-      shunt: shunt,
-      belowNoise: belowNoise,
-      meter_V: meter == null ? (belowNoise ? 0 : meter) : sv(meter),
-      Voc_V: sv(row.Voc_V),
-      Vbody_p5_V: sv(row.Vbody_p5_V),
-      Vbody_p50_V: sv(row.Vbody_p50_V),
-      Vperson_p5_V: sv(row.Vperson_incl_contact_p5_V),
-      Vperson_p50_V: sv(row.Vperson_incl_contact_p50_V),
-      mA_p5: belowNoise ? null : sv(row.mA_p5),
-      mA_p50: belowNoise ? null : sv(row.mA_p50),
-      Rbody_p5_ohm: row.Rbody_p5_ohm,
-      Rbody_p50_ohm: row.Rbody_p50_ohm
-    };
+    return packResult(row, c, cs);
   }
   function basisText(row) {
     return String(row && row.basis || '');
   }
-  return { status: DATA.status, constants: DATA.constants, rows: DATA.rows, mapCase: mapCase, basisText: basisText };
+  return { status: DATA.status, constants: DATA.constants, rows: DATA.rows, batchRows: batchRows, mapCase: mapCase, mapBatch2: mapBatch2, basisText: basisText };
 });
