@@ -9,16 +9,24 @@
   const SHUNT_FIELD = { '20000': 'meter_20k_V', '500': 'meter_500ohm_V', '300': 'meter_300ohm_V', '200': 'meter_200ohm_V' };
 
   function zoneFamily(zone) {
-    const z = String(zone || 'GA-PIEDMONT');
-    if (!z || z === 'GA-PIEDMONT') return 'piedmont';
+    const z = String(zone || '');
+    if (!z) return 'other';
+    if (z === 'GA-PIEDMONT') return 'piedmont';
     if (z === 'GA-BLUE-RIDGE') return 'blueridge';
     if (z === 'GA-COASTAL-PLAIN') return 'coastal';
     if (z === 'MI-SAGINAW-VALLEY') return 'saginaw';
     if (z === 'CA-SACRAMENTO-VALLEY') return 'sacramento';
     return 'other';
   }
-  function notSolved(reason) {
-    return { status: 'not_solved', message: 'Not solved for this combination', reason: reason || '' };
+  function notSolved(reason, note) {
+    return { status: 'not_solved', message: 'Not solved for this combination', reason: reason || '', note: note || '' };
+  }
+  function lookupSeason(c) {
+    if (c.soilSeason === 'wet' || c.soilSeason === 'dry') return c.soilSeason;
+    return c.season || 'typ';
+  }
+  function modeledRock(c) {
+    return Number(c.soilClay == null ? 2.5 : c.soilClay) === 2.5 && Number(c.soilRock == null ? 25 : c.soilRock) === 25;
   }
   function mapCase(c) {
     c = c || {};
@@ -27,25 +35,38 @@
     const deck = c.deck || 'paver';
     const water = c.water || 'fresh';
     const scn = c.scn || 'ISO';
-    const season = c.season || 'typ';
+    const season = lookupSeason(c);
     const rail = !!c.rail;
-    const placement = c.ringPlacement || 'as-modeled';
+    const placement = rail ? 'as-modeled' : (c.ringPlacement || 'as-modeled');
     const family = zoneFamily(c.soilZone);
     const variant = c.soilVariant || '3-layer';
+    const broken = !!c.brokenRing;
+    const fractured = !!c.fracturedRock;
     if (pool === 'F') return notSolved('fiberglass');
     if (water !== 'fresh') return notSolved('salt water');
     if (scn !== 'ISO') return notSolved('scenario');
     if (season === 'low') return notSolved('low season');
-    if ((variant === '4-layer' || variant === '5-layer') && !(variant === '5-layer' && family === 'piedmont' && pool === 'G' && bond === 'grid3' && !rail && deck === 'concrete' && season === 'typ' && placement === 'as-modeled')) return notSolved('soil variant');
     if (c.custKind === 'deck' && Number(c.cust || 0) > 0) return notSolved('deck resistance');
     if (c.nb != null && Number(c.nb) !== 28) return notSolved('neighbor distance');
     if (c.ref != null && Number(c.ref) !== 98) return notSolved('reference distance');
     if (bond === 'paver3' || bond === 'wwm_unb') return notSolved('bonding');
     if (family === 'other') return notSolved('soil zone');
+    if (rail && bond !== 'ring') return notSolved('rail bonding');
+    if (variant === '4-layer' || variant === '5-layer') return notSolved('soil variant', 'needs a new solve');
+    if (!fractured && variant !== '3-layer' && ((c.soilClay != null && Number(c.soilClay) !== 2.5) || (c.soilRock != null && Number(c.soilRock) !== 25))) {
+      return notSolved('soil geometry', 'needs a new solve');
+    }
 
     let cs = '';
-    if (rail) {
-      if (placement !== 'as-modeled') return notSolved('rail placement');
+    if (broken) {
+      if (rail || pool !== 'P' || bond !== 'ring' || deck !== 'concrete' || season !== 'typ' || family !== 'piedmont' || variant !== '3-layer' || placement !== 'as-modeled') return notSolved('broken ring');
+      cs = 'C07';
+    } else if (fractured) {
+      if (!(family === 'piedmont' && pool === 'G' && deck === 'concrete' && season === 'typ' && placement === 'as-modeled')) return notSolved('fractured rock', 'needs a new solve');
+      if (bond === 'ring') cs = 'C14';
+      else if (bond === 'grid3' && !rail) cs = 'C15';
+      else return notSolved('fractured rock', 'needs a new solve');
+    } else if (rail) {
       if (deck !== 'concrete' || season !== 'typ' || family !== 'piedmont') return notSolved('rail combination');
       if (pool === 'G') cs = 'C08';
       else if (pool === 'P') cs = 'C09';
@@ -102,16 +123,22 @@
 
     const extra = (c.custKind === 'nev') ? Number(c.cust || 0) : 0;
     const scale = extra > 0 ? (ISO_NEV_V + extra) / ISO_NEV_V : 1;
-    const isEstimate = row.estimate_flag === 'E';
+    const flag = row.estimate_flag;
+    const isEstimate = flag === 'E';
     const amplitudeScaled = scale !== 1;
     let status = 'solved';
-    let label = 'solved';
+    let label = flag === 'R' ? 'Richardson headline' : (flag === 'U' ? 'below mesh noise' : 'solved');
     if (isEstimate && amplitudeScaled) { status = 'estimate_scaled'; label = 'estimate, scaled'; }
     else if (isEstimate) { status = 'estimate'; label = 'estimate'; }
     else if (amplitudeScaled) { status = 'scaled'; label = 'scaled'; }
     const shunt = String(c.shunt || '20000');
     const meterField = SHUNT_FIELD[shunt] || 'meter_20k_V';
-    function sv(v) { return scale === 1 ? v : Math.round(v * scale * 10000) / 10000; }
+    const belowNoise = flag === 'U' && (row.meter_20k_V === 0 || row.mA_p5 == null);
+    function sv(v) {
+      if (v == null || !isFinite(v)) return belowNoise ? 0 : v;
+      return scale === 1 ? v : Math.round(v * scale * 10000) / 10000;
+    }
+    const meter = row[meterField];
     return {
       status: status,
       label: label,
@@ -119,20 +146,21 @@
       row: row,
       scale: scale,
       shunt: shunt,
-      meter_V: sv(row[meterField]),
+      belowNoise: belowNoise,
+      meter_V: meter == null ? (belowNoise ? 0 : meter) : sv(meter),
       Voc_V: sv(row.Voc_V),
       Vbody_p5_V: sv(row.Vbody_p5_V),
       Vbody_p50_V: sv(row.Vbody_p50_V),
       Vperson_p5_V: sv(row.Vperson_incl_contact_p5_V),
       Vperson_p50_V: sv(row.Vperson_incl_contact_p50_V),
-      mA_p5: sv(row.mA_p5),
-      mA_p50: sv(row.mA_p50),
+      mA_p5: belowNoise ? null : sv(row.mA_p5),
+      mA_p50: belowNoise ? null : sv(row.mA_p50),
       Rbody_p5_ohm: row.Rbody_p5_ohm,
       Rbody_p50_ohm: row.Rbody_p50_ohm
     };
   }
   function basisText(row) {
-    return String(row && row.basis || '').replace(/Richardson headline/g, 'solved headline');
+    return String(row && row.basis || '');
   }
   return { status: DATA.status, constants: DATA.constants, rows: DATA.rows, mapCase: mapCase, basisText: basisText };
 });

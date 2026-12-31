@@ -238,6 +238,7 @@
           <option value="4-layer">4-layer optional</option>
           <option value="5-layer">5-layer optional</option>
         </select>
+        <div id="fixedRockNote" class="hint" style="display:none">Modeled interfaces are fixed: upper layer to 2.5 ft (0.76 m), second layer to 10 ft (3.05 m), deeper layers split at 20 ft (6.10 m).</div>
         <div id="soilGeomBox" style="display:none">
           <label class="opt" for="soilClay">Clay thickness</label>
           <select id="soilClay">
@@ -268,6 +269,8 @@
       <label class="opt"><input type="radio" name="bond" value="wwm_bond">Full-Slab (0&ndash;8 ft) Bonded 6&times;6 in Welded Steel Mesh</label>
       <label class="opt"><input type="radio" name="bond" value="wwm_unb">UNBONDED Full-Slab 6&times;6 in WWM (#8 Ring Only &ndash; Trap)</label>
       <label class="opt" style="margin-top:4px"><input type="checkbox" id="rail">Unbonded Handrail / Ladder Touch Fault</label>
+      <label class="opt"><input type="checkbox" id="brokenRing">Broken #8 ring (polymer)</label>
+      <label class="opt"><input type="checkbox" id="fracturedRock">GA Piedmont fractured rock</label>
     </fieldset>
     <fieldset id="ringPlaceBox"><legend>2b &middot; Ring Placement &amp; Touch Readout (DRAFT)</legend>
       <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values follow the page settings. Estimate rows are labeled estimate. NEV amplitude rescaling is labeled scaled. Other combinations show Not solved for this combination.</div>
@@ -277,7 +280,7 @@
         <select id="ringPlacement">
           <option value="as-modeled" selected>As modeled</option>
           <option value="a_deck">Cast in deck</option>
-          <option value="b_soil">Below grade in soil (NEC 4-6 in below subgrade)</option>
+          <option value="b_soil">Below grade in soil (modeled 13 in (330 mm) below finished grade; NEC 680.26(B)(1)(b) 4-6 in below subgrade (VERIFY))</option>
           <option value="c_both">Both rings tied</option>
         </select>
       </div>
@@ -318,10 +321,10 @@
     <fieldset><legend>5 &middot; Environment & Custom Perturbation</legend>
       <div class="sl"><div class="lab"><span>Soil band / season</span></div>
         <select id="season">
-          <option value="typ" selected>v5 Dry Baseline: 5,906 / 3,937 / 13,123 &Omega;&middot;ft (1,800 / 1,200 / 4,000 &Omega;&middot;m)</option>
-          <option value="low">v5 Low / Moist Piedmont: 1,200 / 656 / 1,312 &Omega;&middot;ft (366 / 200 / 400 &Omega;&middot;m)</option>
-          <option value="dry">v5 Severe Dry Fall (1.80&times; top clay): 10,630 / 3,937 / 13,123 &Omega;&middot;ft</option>
-          <option value="wet">v5 Wet Winter (0.70&times; top clay): 4,134 / 3,937 / 13,123 &Omega;&middot;ft</option>
+          <option value="typ" selected>Dry Baseline: 5,906 / 3,937 / 13,123 &Omega;&middot;ft (1,800 / 1,200 / 4,000 &Omega;&middot;m)</option>
+          <option value="low">Low / Moist Piedmont: 1,200 / 656 / 1,312 &Omega;&middot;ft (366 / 200 / 400 &Omega;&middot;m)</option>
+          <option value="dry">Severe Dry Fall (1.80&times; top clay): 10,630 / 3,937 / 13,123 &Omega;&middot;ft</option>
+          <option value="wet">Wet Winter (0.70&times; top clay): 4,134 / 3,937 / 13,123 &Omega;&middot;ft</option>
         </select>
       </div>
       <div class="sl"><div class="lab"><span>Neighbor ground rod distance</span><b id="nbv">28 ft (8.5 m)</b></div>
@@ -454,7 +457,7 @@ function compute(){
     if(Vwater>0.05){ vScale=(Vwater+extraNEV)/Vwater; Vwater*=vScale; Vtrue*=vScale; }
     else { Vwater+=extraNEV; Vtrue+=extraNEV; }
   }
-  const touchOC=d=>prof(d)*bondZoneScale(state.bond,d)*deckF(d)*saltT*se.touch*vScale;
+  const touchOC=d=>prof(d)*bondZoneScale(state.bond,d)*deckF(d)*saltT*se.touch;
   const loaded=(voc,Rsh)=>voc*Rsh/(Rsh+R+extraR);
   const t3oc=touchOC(3);
   const t3_20k=loaded(t3oc,20000), t3_300=loaded(t3oc,300);
@@ -673,7 +676,7 @@ function drawTop(Rr){
 
   // labels
   label(c,"POOL WATER",sx(0),sy(2.2),{bold:true,size:24,color:"#ffffff",bg:"rgba(10,60,85,0.55)"});
-  label(c,fmt(Rr.Vwater,2)+" V to remote earth",sx(0),sy(-1.6),{size:20,color:"#ffffff",bg:"rgba(10,60,85,0.55)"});
+  label(c,"illustrative field shape only, not a result",sx(0),sy(-1.6),{size:16,color:"#d0d5dc",bg:"rgba(10,60,85,0.55)"});
   label(c,POOLS[state.pool],sx(0),sy(-5.2),{size:18,color:"#ffffff",bg:"rgba(10,60,85,0.55)"});
   label(c, state.bond==="ring"?"#8 AWG ring, 18-24 in out":"#8 ring + "+(state.bond==="grid3"?"3 ft Cu grid, 12 in mesh":state.bond==="grid6"?"6 in Cu grid":"6 in steel mesh"), sx(-9), sy(Ly+(state.bond==="ring"?1.75:3.0))-12, {size:17,bold:true,color: state.bond==="steel6"?"#222":"#7a3e08"});
   label(c,(state.deck==="paver"?"PAVER DECK":"CONCRETE DECK")+" (to 8 ft)", sx(-Lx-4.0), sy(-Ly-4.3), {size:17,bold:true});
@@ -690,7 +693,8 @@ function drawTop(Rr){
   if(state.rail) label(c,"Unbonded rail", sx(-Lx-2.1)-8, sy(0), {size:16,align:"right",color:"#b3261e",bold:true});
   // 3 ft marker on +y deck
   c.fillStyle="#111"; c.beginPath(); c.arc(sx(6), sy(Ly+3), 4.5, 0, Math.PI*2); c.fill();
-  label(c,"3 ft touch station: "+fmt(Rr.t3_20k,3)+" V (20 k\u03A9)", sx(6)+10, sy(Ly+(state.bond==="ring"?1.75:3.0))-12, {size:16,align:"left"});
+  const touchLabel = Rr.lookupSolved ? ((Rr.belowNoise ? "0 V · below solver noise (U)" : (fmt(Rr.t3_20k,4)+" V (20 k\u03A9)"))) : "Not solved for this combination";
+  label(c,"3 ft touch station: "+touchLabel, sx(6)+10, sy(Ly+(state.bond==="ring"?1.75:3.0))-12, {size:16,align:"left"});
 
   // axes ticks
   c.fillStyle="#334"; c.font="15px Segoe UI, Arial"; c.textAlign="center"; c.textBaseline="top";
@@ -705,7 +709,7 @@ function drawTop(Rr){
   const lx=view.ox, lw=Math.min(500, view.w*0.50), lh=18;
   const ly=mb+72;
   c.fillStyle="#1b2430"; c.textAlign="left"; c.textBaseline="top"; c.font="600 16px Segoe UI, Arial";
-  c.fillText("Water-to-surface touch voltage ΔV (V) · Cool blue = intact bond; warm = rising ΔV / broken bond", lx, mb+48);
+  c.fillText("Illustrative field shape only, not a result · normalized so the touch point equals the lookup touch value", lx, mb+48);
   for(let i=0;i<lw;i++){ const col=cmap(i/lw); c.fillStyle="rgb("+col[0]+","+col[1]+","+col[2]+")"; c.fillRect(lx+i, ly, 1.2, lh); }
   c.strokeStyle="#334"; c.lineWidth=1; c.strokeRect(lx,ly,lw,lh);
   c.fillStyle="#1b2430"; c.font="15px Segoe UI, Arial"; c.textAlign="center"; c.textBaseline="top";
@@ -729,6 +733,8 @@ function drawTop(Rr){
     c.beginPath(); c.moveTo(hx-12,hy); c.lineTo(hx+12,hy); c.moveTo(hx,hy-12); c.lineTo(hx,hy+12); c.stroke();
   }
   $("topTag").textContent=SCN[state.scn].label+" \u00B7 "+BONDS[state.bond];
+  if(Rr.lookupSolved === false) drawNotSolvedOverlay(topC);
+  window.__topMap = { solved: Rr.lookupSolved !== false, belowNoise: !!Rr.belowNoise, touch: Rr.lookupSolved ? Rr.t3_20k : null, waterLabel: "illustrative field shape only, not a result" };
 }
 
 function drawContours(c){
@@ -804,14 +810,15 @@ function drawSection(Rr){
     label(c,l.rho, X(9.2), yy+13, {size:17,align:"left"});
   }
   label(c, state.water==="salt"?"SALT WATER":"FRESH WATER", X(-12), Z(-2.2), {size:20,bold:true,color:"#fff",bg:"rgba(10,60,85,0.55)"});
-  label(c, fmt(Rr.Vwater,2)+" V", X(-12), Z(-3.2), {size:19,color:"#fff",bg:"rgba(10,60,85,0.55)"});
+  label(c, "illustrative field shape only, not a result", X(-12), Z(-3.2), {size:14,color:"#d0d5dc",bg:"rgba(10,60,85,0.55)"});
   label(c, shellIns?"Insulating shell":"Conductive shell", X(-12), Z(-4.75), {size:16});
   label(c, state.deck==="paver"?"Paver deck":"Concrete deck", X(6.6), Z(-0.17), {size:15,bold:true});
   label(c, "Lawn", X(10.2), Z(-0.12), {size:15});
 
   // person on deck at 3 ft, touching water or rail
   const px=X(3.0), py=Z(0);
-  const touchRail=state.rail;
+  const pointSel = document.getElementById("touchPoint");
+  const touchRail = !!(pointSel && pointSel.value === "floating_handrail");
   c.strokeStyle="#1f2937"; c.fillStyle="#f1c9a5"; c.lineWidth=5; c.lineCap="round";
   // legs
   c.beginPath(); c.moveTo(px-8,py); c.lineTo(px-5,py-46); c.moveTo(px+8,py); c.lineTo(px+5,py-46); c.stroke();
@@ -833,8 +840,12 @@ function drawSection(Rr){
   // touch path highlight
   c.strokeStyle="rgba(179,38,30,0.85)"; c.lineWidth=3; c.setLineDash([7,5]);
   c.beginPath(); c.moveTo(hx,hy); c.lineTo(px,py-92); c.lineTo(px,py-46); c.lineTo(px,py); c.stroke(); c.setLineDash([]);
-  const tv = touchRail? Rr.rail.v20k : Rr.t3_20k;
-  label(c,(touchRail?"Hand-to-rail touch: ":"Water-to-deck touch @ 3 ft: ")+fmt(tv,3)+" V (20 k\u03A9)", px+30, py-118, {size:18,bold:true,align:"left",color: tv>1?"#b3261e":tv>0.5?"#b26a00":"#1e7d46"});
+  const selectedMeter = Rr.lookupSolved ? (Rr.lookup && Rr.lookup.row ? Rr.lookup.row.meter_20k_V * (Rr.lookup.scale || 1) : Rr.t3_20k) : null;
+  const tv = selectedMeter;
+  const touchText = tv == null ? "Not solved for this combination" : (Rr.belowNoise ? "0 V · below solver noise (U)" : (fmt(tv,4)+" V (20 k\u03A9)"));
+  const touchLabel = touchRail ? "Hand-to-rail touch: " : "Water-to-deck touch @ 3 ft: ";
+  label(c, touchLabel+touchText, px+30, py-118, {size:18,bold:true,align:"left",color: tv>1?"#b3261e":tv>0.5?"#b26a00":"#1e7d46"});
+  window.__sectionTouch = touchLabel+touchText;
   label(c,"Body path 656.25 \u03A9 wet", px+30, py-92, {size:16,align:"left"});
 
   // animated current arrows
@@ -877,11 +888,17 @@ function drawSection(Rr){
   c.fillStyle="#f4f7fa"; c.fillRect(L,by,Rt-L,112);
   c.strokeStyle="#d5dbe3"; c.strokeRect(L,by,Rt-L,112);
   c.fillStyle="#1b2430"; c.font="600 18px Segoe UI, Arial"; c.textAlign="left"; c.textBaseline="top";
-  const lines=[
-    "Scenario: "+SCN[state.scn].label+"   |   Pool bond "+fmt(Rr.Vwater,3)+" V RMS (60 Hz "+fmt(Rr.src60,2)+" V / 180 Hz "+fmt(Rr.src180,2)+" V)",
-    "3 ft (0.91 m) touch: "+fmt(Rr.t3_20k,3)+" V on 20 k\u03A9, "+fmt(Rr.t3_300,3)+" V on 300 \u03A9 ("+fmt(Rr.sag,1)+"% sag)   |   Step 0.5-3 ft: "+fmt(Rr.stepVft,3)+" V/ft",
-    "Reference rod at "+ftm(state.ref)+": reads "+fmt(Rr.ref.meas,3)+" V vs true "+fmt(Rr.Vtrue,3)+" V ("+(Rr.ref.under>=0?fmt(Rr.ref.under,1)+"% under-read":fmt(-Rr.ref.under,1)+"% over / inverted")+")"
+  const sagTxt = (Rr.lookupSolved && Rr.sag != null) ? fmt(Rr.sag,1)+"% sag" : "sag not in lookup";
+  const lines = Rr.lookupSolved === false ? [
+    "Not solved for this combination",
+    "Lookup meter values are hidden until a solved row exists",
+    "Illustrative field shape only, not a result"
+  ] : [
+    "Lookup row "+(Rr.lookup && Rr.lookup.case ? Rr.lookup.case : "")+"   |   Pool bond: illustrative field shape only, not a result",
+    "Touch: "+(Rr.belowNoise ? "0 V · below solver noise (U)" : (fmt(Rr.t3_20k,4)+" V on 20 k\u03A9, "+fmt(Rr.t3_300,4)+" V on 300 \u03A9 ("+sagTxt+")"))+"   |   Step: illustrative field shape only, not a result",
+    "Reference rod: illustrative field shape only, not a result"
   ];
+  window.__sectionLines = lines.slice();
   lines.forEach((s,i)=>c.fillText(s, L+14, by+12+i*32));
   // depth axis
   c.fillStyle="#334"; c.font="15px Segoe UI, Arial"; c.textAlign="right"; c.textBaseline="middle";
@@ -889,24 +906,38 @@ function drawSection(Rr){
   c.save(); c.translate(18,(T+B)/2); c.rotate(-Math.PI/2); c.textAlign="center"; c.fillText("Depth (ft)",0,0); c.restore();
   c.strokeStyle="#334"; c.lineWidth=1.5; c.strokeRect(L,T-214,Rt-L,B-T+214);
   $("secTag").textContent = POOLS[state.pool]+" \u00B7 "+(touchRail?"hand on unbonded rail":"hand in water, feet on deck");
+  if(Rr.lookupSolved === false) drawNotSolvedOverlay(secC);
 }
 /* ---------- readouts ---------- */
 function kpi(t,v,s,cls){ return '<div class="kpi '+(cls||'')+'"><div class="t">'+t+'</div><div class="v">'+v+'</div><div class="s">'+s+'</div></div>'; }
+function lookupNow(){
+  if(window.__lookupResult) return window.__lookupResult;
+  return null;
+}
 function updateReadouts(Rr){
-  const gov=Rr.gov;
-  const cls = gov<=0.5?"ok":gov<=1.0?"warn":"bad";
-  const st = gov<=0.5?"MEETS \u2264 0.5 V":gov<=1.0?"MEETS 1.0 V practical goal":"EXCEEDS 1.0 V";
+  const L = lookupNow();
   let h="";
-  h+=kpi("Pool System Ground Resistance R_g", fmt(Rr.R,2)+" \u03A9", POOLS[state.pool]+"<br>"+BONDS[state.bond]);
-  h+=kpi("V_touch @ 3 ft (0.91 m), 20 k\u03A9", fmt(Rr.t3_20k,3)+" V", "Open-circuit touch "+fmt(Rr.t3oc,3)+" V<br>Step 0.5-3 ft: "+fmt(Rr.stepVft,3)+" V/ft");
-  h+=kpi("V_touch @ 3 ft (0.91 m), 300 \u03A9", fmt(Rr.t3_300,3)+" V", "Sag vs 20 k\u03A9: "+fmt(Rr.sag,1)+"%<br>Loaded by pool source resistance");
-  const bm = Rr.rail? Math.max(Rr.body_mA, Rr.rail.mA) : Rr.body_mA;
-  h+=kpi("Body Current, 656.25 \u03A9 wet path", fmt(bm,2)+" mA", "Deck touch "+fmt(Rr.body_mA,2)+" mA"+(Rr.rail?"<br>Rail touch "+fmt(Rr.rail.mA,2)+" mA":"")+"<br>EQ-D @ 3 ft: "+(isNaN(Rr.eqd)?"n/a (isolator)":fmt(Rr.eqd,3)));
-  h+=kpi("Practical Target Status", st, "Governing 20 k\u03A9 touch "+fmt(gov,3)+" V<br>Limits: \u2264 0.5 V / \u2264 1.0 V"+(Rr.rail?" (rail governs)":""), cls);
-  const ru=Rr.ref.under;
-  const rcls = Math.abs(ru)>10?"warn":"";
-  h+=kpi("Remote Reference-Rod Reading @ "+ftm(state.ref), fmt(Rr.ref.meas,3)+" V", "True remote NEV "+fmt(Rr.Vtrue,3)+" V<br>"+(ru>=0?"Under-reads by "+fmt(ru,1)+"%":"Inverted / over by "+fmt(-ru,1)+"%")+"<br>Earth at rod "+fmt(Rr.ref.vEarth,3)+" V", rcls);
-  $("kpis").innerHTML=h;
+  if(!L || L.status === "not_solved"){
+    h+=kpi("Lookup touch readout", "Not solved for this combination", "DRAFT lookup has no solved row for the current controls");
+    $("kpis").innerHTML=h;
+  } else if(L.belowNoise){
+    h+=kpi("Meter reading", fmt(L.meter_V,3)+" V", "below solver noise (U)<br>"+L.case);
+    h+=kpi("Shock current", "below solver noise (U)", "No mA value for this full-slab mesh row");
+    $("kpis").innerHTML=h;
+  } else {
+    const gov=L.meter_V;
+    const cls = gov<=0.5?"ok":gov<=1.0?"warn":"bad";
+    const st = gov<=0.5?"MEETS \u2264 0.5 V":gov<=1.0?"MEETS 1.0 V practical goal":"EXCEEDS 1.0 V";
+    h+=kpi("Lookup case", L.case, (L.label||"")+"<br>flag "+L.row.estimate_flag);
+    h+=kpi("Meter reading, selected shunt", fmt(L.meter_V,4)+" V", "20 k\u03A9 "+fmt(L.row.meter_20k_V*(L.scale||1),4)+" V<br>500 \u03A9 "+fmt(L.row.meter_500ohm_V*(L.scale||1),4)+" V<br>300 \u03A9 "+fmt(L.row.meter_300ohm_V*(L.scale||1),4)+" V<br>200 \u03A9 "+fmt(L.row.meter_200ohm_V*(L.scale||1),4)+" V");
+    h+=kpi("Open-circuit voltage", fmt(L.Voc_V,4)+" V", "Same lookup row as the readout panel");
+    h+=kpi("Body current", fmt(L.mA_p5,4)+" mA", "5% "+fmt(L.mA_p5,4)+" mA<br>50% "+fmt(L.mA_p50,4)+" mA");
+    h+=kpi("Practical Target Status", st, "Governing lookup meter "+fmt(gov,4)+" V<br>Limits: \u2264 0.5 V / \u2264 1.0 V", cls);
+    $("kpis").innerHTML=h;
+    $("kpis").setAttribute("data-meter", String(L.meter_V));
+    $("kpis").setAttribute("data-case", L.case);
+    $("kpis").setAttribute("data-ma", String(L.mA_p5));
+  }
 
   const g=$("galv");
   if(state.water==="salt" && state.pool==="S"){
@@ -916,10 +947,7 @@ function updateReadouts(Rr){
     g.className="galv off";
     g.innerHTML="Galvanic Cu&ndash;Steel DC module: active only for Salt Water + Steel-Wall Vinyl Liner.";
   }
-  $("notes").innerHTML="<b>v5 Earth Model & Hot-Tub Reference.</b> All pool-type, neighborhood, and NEC 680.26(B)(2) deck-bonding results come directly from the v5 3D Elmer FEM suite (Robin far-field BC, overdig backfill, utility trench, URD neutral, Ufer footing, and wet deck film) on Georgia Piedmont Dry Baseline (5,906/3,937/13,123 &Omega;&middot;ft) and Lower-Resistivity (1,200/656/1,312 &Omega;&middot;ft) soils. <b>Packaged Hot Tubs / Spas (v5):</b> Unbonded wet concrete pad = 2.13 V (4.19 mA @ 300 &Omega;, Dry Base) to 2.49 V (7.88 mA, Low/Moist); bonded concrete pad / 3 ft Cu grid = &le;0.015 V (&le;0.05 mA). Original basis:  solved 3D pool-type cases (isolated lot, 3.12 V and 5.88 V RMS). Neighborhood S1, S2, S4 and S5 use the solved multi-lot earth-dome results for the polymer-wall vinyl pool and scale other pool types by their solved isolated-lot touch ratios. "+
-    "<b>Derived (not separately solved):</b> 6 in (152 mm) Cu grid and 6 in (152 mm) steel mesh (scaled from a three-design bonding comparison), deck swap between paver and concrete (scaled from solved paver vs concrete deck cases), salt water (scaled from solved saltwater splash-zone cases), dry season (scaled from solved moist vs dry clay cases), wet season (sensitivity), and neighbor-rod distance between solved 20 ft and 35 ft positions. "+
-    "Unbonded handrail touch is scaled from the solved unbonded shallow-end handrail case (1.420 V hand-to-water at 3.03 V drive). "+
-    "EQ-D = water-to-deck touch voltage &divide; pool-to-remote-earth voltage. Heat-map colors show water-to-surface touch voltage ΔV (cool blue/cyan = equipotential with pool water / intact bond; warm yellow–red = rising touch voltage or broken bond); hover probe reports both V_surface and ΔV. Model results are engineering estimates, not a substitute for field measurement.";
+  $("notes").innerHTML="<b>DRAFT lookup readout.</b> Summary cards and the heat-map scale use the same checked lookup row as the touch panel. Combinations with no solved row show Not solved for this combination. Changing geometry, shell, deck or soil needs a new solve; only the NEV amplitude is scaled.";
 }
 
 /* ---------- interaction ---------- */
@@ -952,7 +980,87 @@ function onChange(){
   readInputs(); refresh();
 }
 let current=null;
-function refresh(){ current=compute(); fieldKey=""; buildField(current); updateReadouts(current); drawTop(current); drawSection(current); if(hover) updateProbe(); }
+function lookupSag(L){
+  if(!L || !L.row || !isFinite(L.row.meter_20k_V) || !isFinite(L.row.meter_300ohm_V) || L.row.meter_20k_V === 0) return null;
+  return (1 - L.row.meter_300ohm_V / L.row.meter_20k_V) * 100;
+}
+function applyLookupScale(Rr){
+  const L = window.__lookupResult;
+  Rr.lookup = L;
+  if(!L || L.status === "not_solved"){
+    Rr.lookupSolved = false;
+    Rr.belowNoise = false;
+    return Rr;
+  }
+  Rr.lookupSolved = true;
+  Rr.belowNoise = !!L.belowNoise;
+  const meter20 = L.belowNoise ? 0 : (L.row.meter_20k_V * (L.scale || 1));
+  const meter300 = L.belowNoise ? 0 : (L.row.meter_300ohm_V * (L.scale || 1));
+  const base = Rr.t3_20k;
+  const scale = (!L.belowNoise && isFinite(base) && Math.abs(base) > 1e-9) ? meter20 / base : 1;
+  Rr.lookupScale = scale;
+  Rr.t3_20k = meter20;
+  Rr.t3_300 = meter300;
+  Rr.t3oc = L.belowNoise ? 0 : L.Voc_V;
+  Rr.body_mA = L.belowNoise ? null : L.mA_p5;
+  Rr.gov = L.belowNoise ? 0 : L.meter_V;
+  Rr.sag = L.belowNoise ? null : lookupSag(L);
+  const oldTouch = Rr.touchOC;
+  Rr.touchOC = function(d){ return L.belowNoise ? 0 : oldTouch(d) * scale; };
+  return Rr;
+}
+function lookupRailMeter(){
+  const R = self.FDRingPlacement;
+  if(!R || !R.mapCase) return null;
+  const rail = document.getElementById("rail");
+  if(!rail || !rail.checked) return null;
+  const c = {
+    pool: document.querySelector('input[name=pool]:checked').value,
+    bond: document.querySelector('input[name=bond]:checked').value,
+    deck: document.querySelector('input[name=deck]:checked').value,
+    water: document.querySelector('input[name=water]:checked').value,
+    scn: document.querySelector('input[name=scn]:checked').value,
+    season: document.getElementById("season").value,
+    rail: true,
+    ringPlacement: "as-modeled",
+    touchPoint: "floating_handrail",
+    touchPath: "in_water_hand_to_rail",
+    shunt: "20000",
+    soilZone: document.getElementById("soilZone").value,
+    soilSeason: document.getElementById("soilSeason").value,
+    soilVariant: document.getElementById("soilVariant").value,
+    soilClay: Number(document.getElementById("soilClay").value || 2.5),
+    soilRock: Number(document.getElementById("soilRock").value || 25),
+    fracturedRock: !!(document.getElementById("fracturedRock") && document.getElementById("fracturedRock").checked),
+    brokenRing: !!(document.getElementById("brokenRing") && document.getElementById("brokenRing").checked),
+    custKind: document.getElementById("custKind").value,
+    cust: Number(document.getElementById("cust").value || 0),
+    nb: Number(document.getElementById("nb").value || 28),
+    ref: Number(document.getElementById("ref").value || 98)
+  };
+  const hit = R.mapCase(c);
+  return hit && hit.status !== "not_solved" ? hit : null;
+}
+function drawNotSolvedOverlay(canvas){
+  const c = canvas.getContext("2d");
+  c.save();
+  c.fillStyle = "rgba(255,255,255,0.82)";
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.fillStyle = "#1b2430";
+  c.font = "700 36px Segoe UI, Arial";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillText("Not solved for this combination", canvas.width/2, canvas.height/2);
+  c.restore();
+}
+function refresh(){
+  if(typeof window.__renderTouchLookup === "function" && !window.__lookupBusy){
+    window.__lookupBusy = true;
+    window.__renderTouchLookup();
+    window.__lookupBusy = false;
+  }
+  current=applyLookupScale(compute()); fieldKey=""; buildField(current); updateReadouts(current); drawTop(current); drawSection(current); if(hover) updateProbe();
+}
 
 document.querySelectorAll("input,select").forEach(el=>{ if(el.id!=="speed") el.addEventListener("input", onChange); });
 $("custKind").addEventListener("change", ()=>{ $("cust").value=0; onChange(); });
@@ -964,8 +1072,19 @@ $("reset").addEventListener("click", ()=>{
   document.querySelector('input[name=deck][value=paver]').checked=true;
   document.querySelector('input[name=water][value=fresh]').checked=true;
   document.querySelector('input[name=scn][value=ISO]').checked=true;
-  $("rail").checked=false; $("season").value="typ"; $("nb").value=28; $("ref").value=98; $("custKind").value="nev"; $("cust").value=0;
+  $("rail").checked=false; if($("brokenRing")) $("brokenRing").checked=false; if($("fracturedRock")) $("fracturedRock").checked=false; $("season").value="typ"; $("nb").value=28; $("ref").value=98; $("custKind").value="nev"; $("cust").value=0;
+  if($("ringPlacement")) $("ringPlacement").value="as-modeled";
+  if($("touchShunt")) $("touchShunt").value="20000";
+  if($("soilState")){ $("soilState").value="GA"; $("soilState").dispatchEvent(new Event("change", {bubbles:true})); }
+  if($("soilZone")) $("soilZone").value="GA-PIEDMONT";
+  if($("soilSeason")) $("soilSeason").value="normal";
+  if($("soilVariant")) $("soilVariant").value="3-layer";
+  if($("soilClay")) $("soilClay").value="2.5";
+  if($("soilRock")) $("soilRock").value="25";
+  if($("touchPoint")) $("touchPoint").value="v5_point_3ft_from_water";
+  if($("touchPath")) $("touchPath").value="water_to_deck_hand_on_deck";
   readInputs(); refresh();
+  if(typeof window.__renderTouchLookup === "function") window.__renderTouchLookup();
 });
 $("png").addEventListener("click", ()=>{
   const W=topC.width+secC.width+30, H=Math.max(topC.height,secC.height)+150;
@@ -976,23 +1095,29 @@ $("png").addEventListener("click", ()=>{
   c.fillText("Georgia Piedmont Pool Bonding - Animated Heat Map & Scenario App", 20, 35);
   c.fillStyle="#f2b705"; c.fillRect(W-330,18,310,34); c.fillStyle="#1b2430"; c.font="700 18px Segoe UI, Arial"; c.fillText("DRAFT - Rev 14 / App v6.1", W-318, 36);
   c.fillStyle="#1b2430"; c.font="20px Segoe UI, Arial";
-  c.fillText(POOLS[state.pool]+"  |  "+BONDS[state.bond]+"  |  "+(state.deck==="paver"?"Paver deck":"Concrete deck")+"  |  "+(state.water==="salt"?"Salt water":"Fresh water")+"  |  "+SCN[state.scn].label+"  |  3 ft touch "+fmt(current.t3_20k,3)+" V (20 k\u03A9)", 20, 100);
+  c.fillText(POOLS[state.pool]+"  |  "+BONDS[state.bond]+"  |  "+(state.deck==="paver"?"Paver deck":"Concrete deck")+"  |  "+(state.water==="salt"?"Salt water":"Fresh water")+"  |  "+SCN[state.scn].label+"  |  "+(current && current.lookupSolved===false ? "Not solved for this combination" : ("lookup touch "+fmt(current.t3_20k,3)+" V (20 k\u03A9)")), 20, 100);
   c.drawImage(topC,10,130); c.drawImage(secC,topC.width+20,130);
   const a=document.createElement("a"); a.download="Pool_Bonding_HeatMap_Scenario.png"; a.href=o.toDataURL("image/png"); a.click();
 });
 
 function updateProbe(){
   if(!hover||!current) return;
+  if(current.lookupSolved === false){ $("probe").textContent = "Not solved for this combination"; return; }
   const d=poolDist(hover.x,hover.y);
   const vs=fieldAt(hover.x,hover.y);
-  if(d<0){ $("probe").innerHTML="Probe: pool water &middot; "+fmt(current.Vwater,3)+" V to remote earth"; return; }
+  if(d<0){ $("probe").textContent = "Probe: pool water · illustrative field shape only, not a result"; return; }
+  if(Math.abs(d-3) <= 0.35){
+    const shown = current.belowNoise ? "0 V · below solver noise (U)" : (fmt(current.t3_20k,4)+" V (20 k\u03A9)");
+    $("probe").innerHTML = "Probe at 3 ft (0.91 m) from pool edge · lookup touch <b>"+shown+"</b>";
+    return;
+  }
   const vt=Math.abs(current.Vwater-vs);
   const e=0.5;
   const gx=(fieldAt(hover.x+e,hover.y)-fieldAt(hover.x-e,hover.y))/(2*e);
   const gy=(fieldAt(hover.x,hover.y+e)-fieldAt(hover.x,hover.y-e))/(2*e);
   const step=Math.hypot(gx,gy);
   const vt20=current.loaded(vt,20000);
-  $("probe").innerHTML="Probe at "+fmt(d,1)+" ft ("+fmt(d*0.3048,2)+" m) from pool edge &middot; surface "+fmt(vs,3)+" V &middot; <b>V_touch "+fmt(vt20,3)+" V</b> (20 k\u03A9) &middot; <b>V_step "+fmt(step,3)+" V/ft</b> ("+fmt(step/3.28084,3)+" V/m)";
+  $("probe").textContent = "Probe at "+fmt(d,1)+" ft ("+fmt(d*0.3048,2)+" m) from pool edge · illustrative field shape only, not a result";
 }
 topC.addEventListener("mousemove", ev=>{
   const r=topC.getBoundingClientRect();
@@ -2282,7 +2407,7 @@ function v6Panels(){
   const PLACE = {
     "as-modeled":"As modeled",
     "a_deck":"Cast in deck",
-    "b_soil":"Below grade in soil (NEC 4-6 in / 102-152 mm below subgrade)",
+    "b_soil":"Below grade in soil (modeled 13 in (330 mm) below finished grade; NEC 680.26(B)(1)(b) 4-6 in below subgrade (VERIFY))",
     "c_both":"Both rings tied"
   };
   const POINT = {
@@ -2312,8 +2437,13 @@ function v6Panels(){
       touchPoint: (document.getElementById("touchPoint")||{}).value || "",
       touchPath: (document.getElementById("touchPath")||{}).value || "",
       shunt: (document.getElementById("touchShunt")||{}).value || "20000",
-      soilZone: (document.getElementById("soilZone")||{}).value || "GA-PIEDMONT",
+      soilZone: (document.getElementById("soilZone")||{}).value || "",
+      soilSeason: (document.getElementById("soilSeason")||{}).value || "normal",
       soilVariant: (document.getElementById("soilVariant")||{}).value || "3-layer",
+      soilClay: Number((document.getElementById("soilClay")||{}).value || 2.5),
+      soilRock: Number((document.getElementById("soilRock")||{}).value || 25),
+      brokenRing: !!(document.getElementById("brokenRing") && document.getElementById("brokenRing").checked),
+      fracturedRock: !!(document.getElementById("fracturedRock") && document.getElementById("fracturedRock").checked),
       custKind: (document.getElementById("custKind")||{}).value || "nev",
       cust: Number((document.getElementById("cust")||{}).value || 0),
       nb: Number((document.getElementById("nb")||{}).value || 28),
@@ -2362,11 +2492,24 @@ function v6Panels(){
     c.touchPath = pathSel.value;
     const result = data().mapCase(c);
     if(!result || result.status === "not_solved"){
-      out.innerHTML = "<b>DRAFT.</b> Not solved for this combination";
+      out.innerHTML = "<b>DRAFT.</b> Not solved for this combination"+(result && result.note ? "<br>"+result.note : "");
+      window.__lookupResult = result;
       return;
     }
     const row = result.row;
     const tag = result.label ? " <b>"+result.label+"</b>" : "";
+    window.__lookupResult = result;
+    if(result.belowNoise){
+      out.innerHTML =
+        "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · flag "+row.estimate_flag+tag+"<br>"+
+        "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
+        "Meter reading: <b>"+result.meter_V+" V</b><br>"+
+        "below solver noise (U)<br>"+
+        "Contact path: <b>"+(PATH[row.path]||row.path)+"</b><br>"+
+        "NEC 2023 680.26: "+row.nec_2023+"<br>"+
+        "Basis: "+data().basisText(row);
+      return;
+    }
     out.innerHTML =
       "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · flag "+row.estimate_flag+tag+"<br>"+
       "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
@@ -2382,14 +2525,42 @@ function v6Panels(){
       "Basis: "+data().basisText(row)+
       "<details><summary>Sources</summary><div>"+data().basisText(row)+"</div><div>"+row.description+"</div></details>";
   }
+  let railWasOn = false;
+  function syncRailView(){
+    const rail = document.getElementById("rail");
+    const pointSel = document.getElementById("touchPoint");
+    const pathSel = document.getElementById("touchPath");
+    const placeSel = document.getElementById("ringPlacement");
+    if(!rail || !pointSel) return;
+    if(rail.checked && !railWasOn){
+      if(placeSel) placeSel.value = "as-modeled";
+      pointSel.value = "floating_handrail";
+      if(pathSel) pathSel.value = "in_water_hand_to_rail";
+    } else if(!rail.checked && railWasOn && pointSel.value === "floating_handrail"){
+      pointSel.value = "v5_point_3ft_from_water";
+      if(pathSel) pathSel.value = "water_to_deck_hand_on_deck";
+    }
+    if(rail.checked && placeSel) placeSel.value = "as-modeled";
+    railWasOn = !!rail.checked;
+  }
+  function syncFracturedRock(){
+    const on = !!(document.getElementById("fracturedRock") && document.getElementById("fracturedRock").checked);
+    const note = document.getElementById("fixedRockNote");
+    const clay = document.getElementById("soilClay");
+    const rock = document.getElementById("soilRock");
+    if(note) note.style.display = on ? "block" : "none";
+    if(clay) clay.disabled = on;
+    if(rock) rock.disabled = on;
+  }
   function bindTouch(){
-    ["ringPlacement","touchPoint","touchPath","touchShunt","season","custKind","soilZone","soilVariant","soilState","soilSeason"].forEach(id => {
+    window.__renderTouchLookup = function(){ syncRailView(); syncFracturedRock(); renderTouch(); if(typeof refresh === "function") refresh(); };
+    ["ringPlacement","touchPoint","touchPath","touchShunt","season","custKind","soilZone","soilVariant","soilClay","soilRock","soilState","soilSeason"].forEach(id => {
       const el = document.getElementById(id);
-      if(el){ el.addEventListener("change", renderTouch); el.addEventListener("input", renderTouch); }
+      if(el){ el.addEventListener("change", function(){ setTimeout(window.__renderTouchLookup, 0); }); el.addEventListener("input", function(){ setTimeout(window.__renderTouchLookup, 0); }); }
     });
-    document.querySelectorAll('input[name=pool], input[name=bond], input[name=deck], input[name=water], input[name=scn], #rail, #cust, #nb, #ref').forEach(el => {
-      el.addEventListener("change", renderTouch);
-      el.addEventListener("input", renderTouch);
+    document.querySelectorAll('input[name=pool], input[name=bond], input[name=deck], input[name=water], input[name=scn], #rail, #brokenRing, #fracturedRock, #cust, #nb, #ref').forEach(el => {
+      el.addEventListener("change", function(){ setTimeout(window.__renderTouchLookup, 0); });
+      el.addEventListener("input", function(){ setTimeout(window.__renderTouchLookup, 0); });
     });
     renderTouch();
   }
@@ -2489,10 +2660,16 @@ function v6Panels(){
     ["soilState","soilZone","soilSeason","soilVariant","soilClay","soilRock"].forEach(id => {
       document.getElementById(id).addEventListener("change", () => {
         if(id === "soilState") fillZones();
+        if(id === "soilVariant" && document.getElementById("soilVariant").value === "3-layer"){
+          document.getElementById("soilClay").value = "2.5";
+          document.getElementById("soilRock").value = "25";
+        }
         renderSoilZone(true);
+        if(typeof window.__renderTouchLookup === "function") window.__renderTouchLookup();
       });
     });
     renderSoilZone(false);
+    if(typeof window.__renderTouchLookup === "function") window.__renderTouchLookup();
     window.__applySoilFromHandoff = applySoilFromHandoff;
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindSoil);
