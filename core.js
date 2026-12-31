@@ -450,7 +450,7 @@
     const nearby = String(fieldText(state, 'ref.nearby_neighbor_rods') || '') === 'Y';
     const skipped = !!(skipFor(state, 'ref') || skipFor(state, 'ref.v_r1_v') || skipFor(state, 'ref.v_r2_v'));
     const diff = (v1.ok && v2.ok) ? probeDiffPct(v1.v, v2.v) : { ok: false, why: 'Need V_R1 and V_R2' };
-    const within = diff.ok && diff.v <= 2.0;
+    const within = diff.ok && diff.v <= 2.0 + 1e-9;
     const qualified = within && !skipped;
     const tie_enabled = qualified;
     const tied = qualified && String(fieldText(state, 'ref.tied_together') || '') === 'Y';

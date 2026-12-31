@@ -443,7 +443,8 @@
     const selFlags = flagsForKey(c, sel).concat(g.flags);
     const sagLine = g.sag.ok ? '300 \u03a9 sag from 20 k\u03a9: ' + Math.abs(g.sag.v).toFixed(1) + '% drop' : '';
     const makeSafe = c.voc && c.voc.ok ? C.makeSafeFlag(c.voc.v) : '';
-    h += '<div class="live"><div>' + esc(k20) + '</div>' + (tg ? '<div>' + esc(tg) + '</div>' : '') + '<div>' + esc(C.TARGET_NOTE) + '</div>' + (makeSafe ? '<div class="warn"><b>' + esc(makeSafe) + '</b> Skip loaded taps with reason Unsafe.</div>' : '') + (sagLine ? '<div>' + esc(sagLine) + '</div>' : '') + rsLine(c, sel) +
+    if (makeSafe) h += '<div class="banner warnban" id="makeSafeBan"><div><b>' + esc(makeSafe) + '</b> Skip loaded taps with reason Unsafe.</div></div>';
+    h += '<div class="live"><div>' + esc(k20) + '</div>' + (tg ? '<div>' + esc(tg) + '</div>' : '') + '<div>' + esc(C.TARGET_NOTE) + '</div>' + (sagLine ? '<div>' + esc(sagLine) + '</div>' : '') + rsLine(c, sel) +
       (g.high_z || g.sag.ok ? '<div class="warn">High-Z shell: a 300 \u03a9 shunt can sag ~40\u201345% even when 20 k\u03a9 is above 1.0 V. Steel-wall vinyl behaves like gunite.</div>' : '') +
       (selFlags.length ? '<div class="warn">' + selFlags.map(esc).join('<br>') + '</div>' : '') + '</div>';
     h += '<div class="ptbar"><button class="btn small" data-photo="' + L + '" data-dist="' + d + '" data-reading="' + esc(sel) + '">\ud83d\udcf7 Photo</button>' +

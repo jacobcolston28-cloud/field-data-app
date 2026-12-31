@@ -1,5 +1,5 @@
 /* Offline shell: cache-first for the app files. DRAFT. */
-const CACHE = 'fd-shell-0.1.11-draft-b4';
+const CACHE = 'fd-shell-0.1.11-draft-b5';
 const SHELL = ['./', 'index.html', 'app.css', 'core.js', 'soil-library.js', 'lookup-batch2.js', 'lookup-fault120.js', 'lookup-code-era.js', 'lookup-hottub.js', 'lookup-ui.js', 'compare-model.js', 'compare-ui.js', 'ring-placement.js', 'db.js', 'zip.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf', 'docs/pool-heatmap.html'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

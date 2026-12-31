@@ -445,7 +445,7 @@ const K={
 const Lx=18.5, Ly=11.0, BODY=656.25;
 const state={pool:"G",bond:"ring",rail:false,deck:"paver",water:"fresh",scn:"ISO",season:"typ",nb:28,ref:98,custKind:"nev",cust:0,playing:true,speed:1,t:0};
 function $(id){return document.getElementById(id);}
-function fmt(v,n){n=(n===undefined)?3:n; return (Math.abs(v)<0.5*Math.pow(10,-n)?0:v).toFixed(n);}
+function fmt(v,n){n=(n===undefined)?3:n; v=Number(v); if(!isFinite(v)) return "n/a"; return (Math.abs(v)<0.5*Math.pow(10,-n)?0:v).toFixed(n);}
 function ftm(v){return v.toFixed(0)+" ft ("+(v*0.3048).toFixed(1)+" m)";}
 function lerpTable(pts,x){
   if(x<=pts[0][0]) return pts[0][1];
@@ -987,11 +987,12 @@ function updateReadouts(Rr){
     h+=kpi("Modeled body current", "below solver noise (U)", "No mA value for this full-slab mesh row");
     $("kpis").innerHTML=h;
   } else {
-    const gov=L.meter_V;
+    const gov=Number(L.meter_V);
     const cls = gov<=0.5?"ok":gov<=1.0?"warn":"bad";
     const st = gov<=0.5?"MEETS \u2264 0.5 V":gov<=1.0?"MEETS 1 V homeowner goal":"Above 1 V homeowner goal";
-    h+=kpi("Lookup case", L.case, (L.label||"")+"<br>flag "+L.row.estimate_flag);
-    h+=kpi("Meter reading, selected shunt", fmt(L.meter_V,4)+" V", "20 k\u03A9 "+fmt(L.row.meter_20k_V*(L.scale||1),4)+" V<br>500 \u03A9 "+fmt(L.row.meter_500ohm_V*(L.scale||1),4)+" V<br>300 \u03A9 "+fmt(L.row.meter_300ohm_V*(L.scale||1),4)+" V<br>200 \u03A9 "+fmt(L.row.meter_200ohm_V*(L.scale||1),4)+" V");
+    h+=kpi("Lookup case", L.case, (L.label||"")+"<br>"+(L.row.estimate_flag ? "flag "+L.row.estimate_flag : "handrail re-solve"));
+    const shuntLine = function(label, value){ return value==null || value==="" ? "" : label+" "+fmt(Number(value)*(L.scale||1),4)+" V<br>"; };
+    h+=kpi("Meter reading, selected shunt", fmt(L.meter_V,4)+" V", shuntLine("20 k\u03A9", L.row.meter_20k_V)+shuntLine("500 \u03A9", L.row.meter_500ohm_V)+shuntLine("300 \u03A9", L.row.meter_300ohm_V)+shuntLine("200 \u03A9", L.row.meter_200ohm_V));
     h+=kpi("Open-circuit voltage", fmt(L.Voc_V,4)+" V", "Same lookup row as the readout panel");
     h+=kpi("Body current", fmt(L.mA_p5,4)+" mA", "5% "+fmt(L.mA_p5,4)+" mA<br>50% "+fmt(L.mA_p50,4)+" mA");
     h+=kpi("Target status", st, "Governing lookup meter "+fmt(gov,4)+" V<br>Pool target: \u22640.5 V on Pos 7 (20 k\u03a9). Homeowner goal: \u22641 V. Both are targets, not pass/fail limits.", cls);
@@ -1124,7 +1125,7 @@ function refresh(){
   current=applyLookupScale(compute()); fieldKey=""; buildField(current); updateReadouts(current); drawTop(current); drawSection(current); if(hover) updateProbe();
 }
 
-document.querySelectorAll("input,select").forEach(el=>{ if(el.id!=="speed") el.addEventListener("input", onChange); });
+document.querySelectorAll("input,select").forEach(el=>{ if(el.id!=="speed") el.addEventListener("input", function(){ if(el.id==="touchPoint") window.__pendingPoint=el.value; if(el.id==="touchPath") window.__pendingPath=el.value; onChange(); }); });
 $("custKind").addEventListener("change", ()=>{ $("cust").value=0; onChange(); });
 $("speed").addEventListener("input", ()=>{ state.speed=+$("speed").value; $("speedv").textContent=state.speed.toFixed(2)+"\u00D7"; });
 $("play").addEventListener("click", ()=>{ state.playing=!state.playing; $("play").textContent=state.playing?"Pause":"Play"; });
@@ -2594,8 +2595,7 @@ function v6Panels(){
         "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
         "Meter reading: <b>"+result.meter_V+" V</b><br>"+
         "below solver noise (U)<br>"+
-        "Body resistance: below solver noise<br>"+
-        "Contact resistance: below solver noise<br>"+
+        "Body resistance, IEC 60479-1:2018: hand on deck <b>731 Ω</b> at 5% · <b>1,281 Ω</b> at 50%; hand in water <b>881 Ω</b> at 5% · <b>1,631 Ω</b> at 50%<br>"+
         "Contact path: <b>"+(PATH[row.path]||row.path)+"</b><br>"+
         "NEC 2023 680.26: "+row.nec_2023+"<br>"+
         "Basis: "+data().basisText(row);

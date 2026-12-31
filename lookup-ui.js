@@ -43,6 +43,16 @@
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch];
     });
   }
+  function cleanNote(s) {
+    return String(s == null ? '' : s).replace(/\b[\w.-]+\.(csv|md|json|xlsx)\b/gi, 'lookup');
+  }
+  function deckText(ohmFt) {
+    const ft = Number(ohmFt);
+    if (!isFinite(ft)) return NOT;
+    const m = ft / 3.28;
+    const shown = Math.abs(m - Math.round(m)) < 1e-6 ? String(Math.round(m)) : m.toFixed(1);
+    return ft + ' Ω·ft (' + shown + ' Ω·m)';
+  }
   function checked(name, fallback) {
     const el = document.querySelector('input[name=' + name + ']:checked');
     return el ? el.value : fallback;
@@ -202,8 +212,19 @@
       { id: 'remote_10ft', label: 'Remote soil, 10 ft (3.05 m) out', dist: 10, u: probes.remote_10ft },
       { id: 'remote_25ft', label: 'Remote soil, 25 ft (7.62 m) out', dist: 25, u: probes.remote_25ft }
     ];
+    const pointFor = {
+      v5_3ft_water: 'in_water_to_deck_3ft_water',
+      shell_3ft: 'in_water_to_deck_3ft_shell',
+      deck_edge_in: 'deck_edge_to_lawn_touch',
+      lawn_1ft_out: 'deck_edge_to_lawn_touch',
+      lawn_step_out: 'deck_edge_step_1m',
+      pump_pad_10ft: 'pump_on_lawn_bonded',
+      remote_10ft: 'remote_hose_bib_10ft',
+      remote_25ft: 'remote_hose_bib_25ft'
+    };
     const points = stations.map(function (s) {
-      const dV = Math.abs(vPool * (1 - Number(s.u)));
+      const hit = rows.find(function (r) { return r.point === pointFor[s.id]; });
+      const dV = hit ? Math.abs(Number(hit.Voc_V)) : Math.abs(vPool * (1 - Number(s.u)));
       return { id: s.id, label: s.label, dist: s.dist, u: s.u, dV: dV };
     });
     const max = points.reduce(function (m, p) { return Math.max(m, p.dV); }, 0) || 1;
@@ -323,7 +344,7 @@
     if (bounding) html += ' · <b>BOUNDING</b>';
     if (row.case === 'CE07') html += ' · CE07 fiberglass at 50% is BOUNDING';
     html += '<br>' + esc(row.description) + '<br>';
-    if (below) html += 'Meter reading: <b>0 V</b><br>below solver noise<br>';
+    if (below) html += 'Meter reading: <b>0 V</b><br>below solver noise<br>Body resistance, IEC 60479-1:2018: hand on deck <b>731 Ω</b> at 5% · <b>1,281 Ω</b> at 50%; hand in water <b>881 Ω</b> at 5% · <b>1,631 Ω</b> at 50%<br>';
     else {
       html += 'Meter reading on the 20 kΩ shunt: <b>' + row.meter_20k_V + ' V</b><br>' +
         'Open-circuit voltage: <b>' + row.Voc_V + ' V</b><br>' +
@@ -447,7 +468,7 @@
     let source = '';
     if (tubOpen && window.__hotTubResult) {
       const row = window.__hotTubResult;
-      source = 'Hot_Tub_Shock_Number_Pack_DRAFT.csv';
+      source = 'Hot tub lookup';
       const desc = row.surface_description + ' ' + row.case_id;
       html += '<div><b>Source:</b> ' + source + ' · ' + esc(row.case_id) + ' · ' + esc(row.path_id) + '</div>';
       html += '<h3>Grounding / bonding</h3>' + matrixHtml([
@@ -488,7 +509,7 @@
       const rows = faultRows(faultId);
       const row = rows.find(function (r) { return r.point === (($('touchPoint') || {}).value); }) || rows[0];
       if (!row) { body.innerHTML = 'Not solved for this combination'; return; }
-      source = 'lookup_fault120 and Fault120_Number_Pack_DRAFT.md';
+      source = 'Fault lookup';
       const desc = row.description + ' ' + row.config;
       html += '<div><b>Source:</b> ' + source + ' · ' + esc(row.case) + '</div>';
       html += '<h3>Grounding / bonding</h3>' + matrixHtml([
@@ -513,7 +534,7 @@
         line('Soil layer 1', '5,906 Ω·ft (1,800 Ω·m); 0–2.5 ft (0–0.76 m)', 'number pack') +
         line('Soil layer 2', '3,937 Ω·ft (1,200 Ω·m); 2.5–10 ft (0.76–3.05 m)', 'number pack') +
         line('Soil layer 3', '13,123 Ω·ft (4,000 Ω·m); 10–100 ft (3.05–30.5 m)', 'number pack') +
-        line('Deck material resistivity', row.deck_ohm_ft + ' Ω·ft', 'lookup deck_ohm_ft') +
+        line('Deck material resistivity', deckText(row.deck_ohm_ft), 'lookup deck resistivity') +
         line('Water conductivity', row.fault === 'F2_LightWater' ? '21.3 Ω·ft (6.5 Ω·m); fault resistance 30 Ω assumed' : NOT, row.fault === 'F2_LightWater' ? 'number pack fresh pool water' : '');
       html += '<h3>Assumption flags</h3>' +
         line('Fault row', row.estimate_flag, row.basis) +
@@ -522,7 +543,7 @@
     } else if (eraBuild && window.__lookupResult && window.__lookupResult.row) {
       const row = window.__lookupResult.row;
       const solve = (eraPack().new_solves || []).find(function (s) { return s.case === row.case; });
-      source = 'lookup_code_era_r3 and Code_Era_Number_Pack_DRAFT_r3.md';
+      source = 'Code-era lookup';
       const text = [row.description, row.era_flag, row.build_era, solve && solve.basis, solve && solve.description].join(' ');
       html += '<div><b>Source:</b> ' + source + ' · ' + esc(row.case) + '</div>';
       html += '<h3>Grounding / bonding</h3>' + matrixHtml([
@@ -548,11 +569,11 @@
         line('Soil layer 1', '5,906 Ω·ft (1,800 Ω·m); depth ' + NOT, 'code-era number pack') +
         line('Soil layer 2', '3,937 Ω·ft (1,200 Ω·m); depth ' + NOT, 'code-era number pack') +
         line('Soil layer 3', '13,123 Ω·ft (4,000 Ω·m); depth ' + NOT, 'code-era number pack') +
-        line('Deck material resistivity', row.deck_ohm_ft + ' Ω·ft', 'lookup deck_ohm_ft') +
+        line('Deck material resistivity', deckText(row.deck_ohm_ft), 'lookup deck resistivity') +
         line('Water conductivity', sig == null ? NOT : (sig + ' S/m'), sig == null ? '' : 'solve sig_water');
       html += '<h3>Assumption flags</h3>' +
         line('Row flag', row.estimate_flag, row.basis) +
-        line('Note', row.note || NOT) +
+        line('Note', cleanNote(row.note) || NOT) +
         '<div>' + esc(row.era_flag) + '</div><div>' + esc(row.nec_2023) + '</div>';
     } else {
       const hit = window.__lookupResult;
@@ -560,7 +581,7 @@
       if (!row) { body.innerHTML = '<b>DRAFT.</b> Not solved for this combination'; window.__assumptions = body.innerText; return; }
       const batch = String(row.case || '').charAt(0) === 'B';
       const solve = batch ? ((self.FDLookupBatch2 && self.FDLookupBatch2.solves) || []).find(function (s) { return s.case === row.case; }) : null;
-      source = batch ? 'lookup_batch2' : 'Rev C lookup; attached packs reused only where the code-era file lists the case';
+      source = batch ? 'Batch 2 lookup' : 'Rev C lookup';
       const text = [row.description, row.basis, row.note, solve && solve.description, solve && solve.basis].join(' ');
       html += '<div><b>Source:</b> ' + source + ' · ' + esc(row.case) + '</div>';
       html += '<h3>Grounding / bonding</h3>' + matrixHtml([
@@ -583,9 +604,9 @@
         pathResistances(batch ? ((self.FDLookupBatch2 && self.FDLookupBatch2.rows) || []).filter(function (r) { return r.case === row.case; }) : [row], 'Rbody_p5_ohm', 'Rbody_p50_ohm', 'Rcontact_p5_ohm', 'Rcontact_p50_ohm') +
         line('20 kΩ meter shunt', '20 kΩ', 'lookup') +
         line('Soil layers', /ohm-ft/.test(row.description || '') ? row.description : NOT) +
-        line('Deck material resistivity', row.deck_ohm_ft == null ? NOT : row.deck_ohm_ft + ' Ω·ft', row.deck_ohm_ft == null ? '' : 'lookup deck_ohm_ft') +
+        line('Deck material resistivity', row.deck_ohm_ft == null ? NOT : deckText(row.deck_ohm_ft), row.deck_ohm_ft == null ? '' : 'lookup deck resistivity') +
         line('Water conductivity', solve && solve.sig_water != null ? solve.sig_water + ' S/m' : NOT, solve && solve.sig_water != null ? 'batch2 solve sig_water' : '');
-      html += '<h3>Assumption flags</h3>' + line('Row flag', row.estimate_flag || NOT, row.basis || '') + line('Note', row.note || NOT);
+      html += '<h3>Assumption flags</h3>' + line('Row flag', row.estimate_flag || NOT, row.basis || '') + line('Note', cleanNote(row.note) || NOT);
       if (row.estimate_flag === 'B') html += '<div>BOUNDING ONLY</div>';
     }
     body.innerHTML = html;
@@ -697,9 +718,14 @@
     };
     ['faultCase', 'buildEra', 'buildEraCase', 'missingWaterBond', 'partialRing', 'partialFine', 'unbondedMetal', 'touchPoint', 'touchPath'].forEach(function (id) {
       const el = $(id);
-      if (el) el.addEventListener('change', function () {
+      if (!el) return;
+      const save = function () {
         window.__pendingPoint = ($('touchPoint') || {}).value || '';
         window.__pendingPath = ($('touchPath') || {}).value || '';
+      };
+      el.addEventListener('input', save);
+      el.addEventListener('change', function () {
+        save();
         window.__renderTouchLookup();
         setTimeout(function () { window.__renderTouchLookup(); }, 0);
       });

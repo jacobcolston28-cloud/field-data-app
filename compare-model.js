@@ -49,8 +49,8 @@
     const ratio = Math.abs(m) / Math.abs(p);
     if (ratio >= 10 || ratio <= 0.1) return 'red';
     const pct = Math.abs((m - p) / p * 100);
-    if (pct <= 25) return 'green';
-    if (pct <= 50) return 'amber';
+    if (pct <= 25 + 1e-9) return 'green';
+    if (pct <= 50 + 1e-9) return 'amber';
     return 'red';
   }
 
