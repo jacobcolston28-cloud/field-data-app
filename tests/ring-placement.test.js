@@ -117,7 +117,7 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.match(sw, /fd-shell-0\.1\.10-draft-b1/);
+  assert.match(sw, /fd-shell-0\.1\.10-draft-b2/);
 });
 
 test('r1 table labels C08 floating rail solved and C15 Meets', () => {
@@ -143,9 +143,11 @@ test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () =
   assert.strictEqual(wet.row.meter_20k_V, 0.4046);
   const c15ok = R.mapCase(base({ bond: 'grid3', fracturedRock: true, soilClay: 1, soilRock: 40 }));
   assert.strictEqual(c15ok.case, 'C15');
-  const c15bad = R.mapCase(base({ bond: 'grid3', soilClay: 1, soilRock: 25 }));
+  const c15bad = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer', soilClay: 1, soilRock: 25 }));
   assert.strictEqual(c15bad.status, 'not_solved');
   assert.strictEqual(c15bad.note, 'needs a new solve');
+  const hidden3 = R.mapCase(base({ bond: 'grid3', soilVariant: '3-layer', soilClay: 1, soilRock: 40 }));
+  assert.strictEqual(hidden3.case, 'C04');
   const railGrid = R.mapCase(base({ bond: 'grid3', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
   assert.strictEqual(railGrid.status, 'not_solved');
   const c07 = R.mapCase(base({ pool: 'P', brokenRing: true }));
@@ -183,6 +185,9 @@ test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () =
   assert.strictEqual(c06.meter_V, 0);
   assert.strictEqual(c06.belowNoise, true);
   assert.strictEqual(c06.mA_p5, null);
+  const hiddenDepth = R.mapCase(base({ soilVariant: '3-layer', soilClay: 1, soilRock: 40 }));
+  assert.strictEqual(hiddenDepth.case, 'C01');
+  assert.strictEqual(hiddenDepth.row.meter_20k_V, 0.471);
 });
 
 if (!process.exitCode) console.log('\n' + passed + ' tests passed');

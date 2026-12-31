@@ -53,7 +53,7 @@
     if (family === 'other') return notSolved('soil zone');
     if (rail && bond !== 'ring') return notSolved('rail bonding');
     if (variant === '4-layer' || variant === '5-layer') return notSolved('soil variant', 'needs a new solve');
-    if (!fractured && ((c.soilClay != null && Number(c.soilClay) !== 2.5) || (c.soilRock != null && Number(c.soilRock) !== 25))) {
+    if (!fractured && variant !== '3-layer' && ((c.soilClay != null && Number(c.soilClay) !== 2.5) || (c.soilRock != null && Number(c.soilRock) !== 25))) {
       return notSolved('soil geometry', 'needs a new solve');
     }
 

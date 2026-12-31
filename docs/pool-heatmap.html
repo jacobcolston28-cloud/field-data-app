@@ -817,7 +817,8 @@ function drawSection(Rr){
 
   // person on deck at 3 ft, touching water or rail
   const px=X(3.0), py=Z(0);
-  const touchRail=state.rail;
+  const pointSel = document.getElementById("touchPoint");
+  const touchRail = !!(pointSel && pointSel.value === "floating_handrail");
   c.strokeStyle="#1f2937"; c.fillStyle="#f1c9a5"; c.lineWidth=5; c.lineCap="round";
   // legs
   c.beginPath(); c.moveTo(px-8,py); c.lineTo(px-5,py-46); c.moveTo(px+8,py); c.lineTo(px+5,py-46); c.stroke();
@@ -839,11 +840,12 @@ function drawSection(Rr){
   // touch path highlight
   c.strokeStyle="rgba(179,38,30,0.85)"; c.lineWidth=3; c.setLineDash([7,5]);
   c.beginPath(); c.moveTo(hx,hy); c.lineTo(px,py-92); c.lineTo(px,py-46); c.lineTo(px,py); c.stroke(); c.setLineDash([]);
-  const railHit = touchRail ? lookupRailMeter() : null;
-  const tv = touchRail ? (railHit ? railHit.meter_V : null) : (Rr.lookupSolved ? Rr.t3_20k : null);
-  const touchText = tv == null ? "Not solved for this combination" : (Rr.belowNoise && !touchRail ? "0 V · below solver noise (U)" : (fmt(tv,4)+" V (20 k\u03A9)"));
-  label(c,(touchRail?"Hand-to-rail touch: ":"Water-to-deck touch @ 3 ft: ")+touchText, px+30, py-118, {size:18,bold:true,align:"left",color: tv>1?"#b3261e":tv>0.5?"#b26a00":"#1e7d46"});
-  window.__sectionTouch = touchText;
+  const selectedMeter = Rr.lookupSolved ? (Rr.lookup && Rr.lookup.row ? Rr.lookup.row.meter_20k_V * (Rr.lookup.scale || 1) : Rr.t3_20k) : null;
+  const tv = selectedMeter;
+  const touchText = tv == null ? "Not solved for this combination" : (Rr.belowNoise ? "0 V · below solver noise (U)" : (fmt(tv,4)+" V (20 k\u03A9)"));
+  const touchLabel = touchRail ? "Hand-to-rail touch: " : "Water-to-deck touch @ 3 ft: ";
+  label(c, touchLabel+touchText, px+30, py-118, {size:18,bold:true,align:"left",color: tv>1?"#b3261e":tv>0.5?"#b26a00":"#1e7d46"});
+  window.__sectionTouch = touchLabel+touchText;
   label(c,"Body path 656.25 \u03A9 wet", px+30, py-92, {size:16,align:"left"});
 
   // animated current arrows
@@ -2658,6 +2660,10 @@ function v6Panels(){
     ["soilState","soilZone","soilSeason","soilVariant","soilClay","soilRock"].forEach(id => {
       document.getElementById(id).addEventListener("change", () => {
         if(id === "soilState") fillZones();
+        if(id === "soilVariant" && document.getElementById("soilVariant").value === "3-layer"){
+          document.getElementById("soilClay").value = "2.5";
+          document.getElementById("soilRock").value = "25";
+        }
         renderSoilZone(true);
         if(typeof window.__renderTouchLookup === "function") window.__renderTouchLookup();
       });

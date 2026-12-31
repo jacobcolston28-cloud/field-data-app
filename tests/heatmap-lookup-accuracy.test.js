@@ -281,6 +281,120 @@ function ok(name) { passed++; console.log('ok  ' + name); }
     assert.match(rockUi.text, /20 ft \(6\.10 m\)/);
     ok('fractured rock shows fixed interfaces and disables depth controls');
 
+    async function sectionFor(opts) {
+      await page.evaluate(() => {
+        document.getElementById('fracturedRock').checked = false;
+        document.getElementById('fracturedRock').dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await setState(opts);
+      return page.evaluate(() => window.__sectionTouch);
+    }
+    let section = await sectionFor({ pool: 'G', bond: 'ring', deck: 'concrete', water: 'fresh', rail: true, state: 'GA' });
+    assert.match(section, /Hand-to-rail touch/);
+    assert.match(section, /0\.2731/);
+    await page.evaluate(() => {
+      document.getElementById('touchPoint').value = 'v5_point_3ft_from_water';
+      document.getElementById('touchPoint').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 160));
+    section = await page.evaluate(() => window.__sectionTouch);
+    assert.match(section, /Water-to-deck touch/);
+    assert.match(section, /0\.4624/);
+    assert.ok(!/Hand-to-rail/.test(section));
+    await page.evaluate(() => {
+      document.getElementById('touchPoint').value = 'shell_point_3ft_from_shell';
+      document.getElementById('touchPoint').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 160));
+    assert.match(await page.evaluate(() => window.__sectionTouch), /0\.5576/);
+    ok('C08 deck section follows the selected deck row');
+
+    await sectionFor({ pool: 'P', bond: 'ring', deck: 'concrete', water: 'fresh', rail: true, state: 'GA' });
+    await page.evaluate(() => {
+      document.getElementById('touchPoint').value = 'v5_point_3ft_from_water';
+      document.getElementById('touchPoint').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 160));
+    assert.match(await page.evaluate(() => window.__sectionTouch), /1\.0163/);
+    await page.evaluate(() => {
+      document.getElementById('touchPoint').value = 'shell_point_3ft_from_shell';
+      document.getElementById('touchPoint').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 160));
+    assert.match(await page.evaluate(() => window.__sectionTouch), /1\.2036/);
+    await page.evaluate(() => {
+      document.getElementById('touchPoint').value = 'floating_handrail';
+      document.getElementById('touchPoint').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 160));
+    section = await page.evaluate(() => window.__sectionTouch);
+    assert.match(section, /Hand-to-rail touch/);
+    assert.match(section, /0\.556/);
+    ok('C09 deck and rail section values follow the selected point');
+
+    await page.evaluate(() => {
+      document.getElementById('rail').checked = false;
+      document.getElementById('rail').dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('input[name=pool][value=G]').checked = true;
+      document.querySelector('input[name=pool][value=G]').dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('input[name=deck][value=concrete]').checked = true;
+      document.querySelector('input[name=deck][value=concrete]').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('fracturedRock').checked = true;
+      document.getElementById('fracturedRock').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('rail').checked = true;
+      document.getElementById('rail').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 160));
+    assert.match(await page.evaluate(() => window.__sectionTouch), /0\.227/);
+    await page.evaluate(() => {
+      document.getElementById('touchPoint').value = 'v5_point_3ft_from_water';
+      document.getElementById('touchPoint').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 160));
+    section = await page.evaluate(() => window.__sectionTouch);
+    assert.match(section, /Water-to-deck touch/);
+    assert.match(section, /0\.4062/);
+    await page.evaluate(() => {
+      document.getElementById('touchPoint').value = 'shell_point_3ft_from_shell';
+      document.getElementById('touchPoint').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 160));
+    assert.match(await page.evaluate(() => window.__sectionTouch), /0\.4977/);
+    ok('C14 deck section follows the selected deck row');
+
+    await page.evaluate(() => {
+      document.getElementById('rail').checked = false;
+      document.getElementById('fracturedRock').checked = false;
+      document.getElementById('rail').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('fracturedRock').dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('input[name=pool][value=G]').checked = true;
+      document.querySelector('input[name=pool][value=G]').dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('input[name=deck][value=concrete]').checked = true;
+      document.querySelector('input[name=deck][value=concrete]').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('touchPoint').value = 'v5_point_3ft_from_water';
+      document.getElementById('touchPoint').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('soilVariant').value = '5-layer';
+      document.getElementById('soilVariant').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('soilClay').value = '1';
+      document.getElementById('soilClay').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('soilRock').value = '40';
+      document.getElementById('soilRock').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('soilVariant').value = '3-layer';
+      document.getElementById('soilVariant').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 200));
+    const back = await page.evaluate(() => ({
+      meter: window.__lookupResult && window.__lookupResult.meter_V,
+      clay: document.getElementById('soilClay').value,
+      rock: document.getElementById('soilRock').value,
+      lookup: document.getElementById('touchReadout').innerText,
+    }));
+    assert.strictEqual(back.clay, '2.5');
+    assert.strictEqual(back.rock, '25');
+    assert.strictEqual(back.meter, 0.471);
+    assert.match(back.lookup, /0\.471/);
+    ok('switching 5-layer back to 3-layer restores C01 0.471 V');
+
     console.log('\n' + passed + ' tests passed');
   } finally {
     await browser.close();
