@@ -7,11 +7,12 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.6-draft';
+  const APP_VERSION = '0.1.7-draft';
   const SCHEMA_VERSION = 1;
   const CALC_VERSION = 'calc-0.1.5-draft';
   const FIELD_GUIDE_PDF = 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf';
   const HEATMAP_HTML = 'docs/pool-heatmap.html';
+  const SOIL_LIBRARY_JS = 'soil-library.js';
   const HEATMAP_HANDOFF_KEY = 'fieldDataApp.heatmapHandoff';
 
   // Shunt box taps, highest first (the order they are read at a point).
@@ -609,6 +610,7 @@
   function expectedKeys(state) {
     const keys = ['site.site_id', 'site.job_no', 'site.visit_date', 'site.engineer', 'site.pool_type', 'site.construction_status',
       'site.pool_shell', 'site.pool_bonding', 'site.deck_type', 'site.water_type',
+      'site.soil_state', 'site.soil_zone', 'site.soil_season', 'site.soil_variant', 'site.soil_clay_ft', 'site.soil_rock_ft',
       'site.visit_no', 'site.code_edition', 'pre.lead_zero_v', 'pre.noise_floor_v', 'pre.fuse_ok',
       'ref.gec_to_remote_ft', 'ref.ref_from_wall_ft', 'ref.rod_depth_in', 'ref.probe_r_ohm',
       'site.weather_go', 'site.air_temp_f', 'site.rain_lightning', 'site.pool_length_ft', 'site.pool_width_ft',
@@ -817,6 +819,10 @@
     add('site.pool_bonding', 'ring8');
     add('site.deck_type', 'concrete');
     add('site.water_type', 'salt');
+    add('site.soil_state', 'GA');
+    add('site.soil_zone', 'GA-PIEDMONT');
+    add('site.soil_season', 'normal');
+    add('site.soil_variant', '3-layer');
     add('site.condition', 'dry');
     add('site.weather_go', 'Y');
     add('site.air_temp_f', 78, 'F');
@@ -1034,16 +1040,32 @@
     const r1ft = finiteNum(fieldText(state, 'ref.r1_ft') || fieldText(state, 'ref.gec_to_remote_ft'));
     putParam(params, 'r1_ft', r1ft);
 
+    const soilState = String(fieldText(state, 'site.soil_state') || '');
+    const soilZone = String(fieldText(state, 'site.soil_zone') || '');
+    const soilSeason = String(fieldText(state, 'site.soil_season') || '');
+    const soilVariant = String(fieldText(state, 'site.soil_variant') || '');
+    const soilClay = finiteNum(fieldText(state, 'site.soil_clay_ft'));
+    const soilRock = finiteNum(fieldText(state, 'site.soil_rock_ft'));
+    if (soilState) params.soil_state = soilState;
+    if (soilZone) params.soil_zone = soilZone;
+    if (soilSeason) params.soil_season = soilSeason;
+    if (soilVariant) params.soil_variant = soilVariant;
+    putParam(params, 'soil_clay_ft', soilClay);
+    putParam(params, 'soil_rock_ft', soilRock);
+
     const rhos = [];
     for (const row of wennerRows(state)) if (row.rho.ok) rhos.push(row.rho.rho_ft);
     const med = median(rhos);
     if (med !== null) {
       putParam(params, 'soil_ohm_ft', med);
       putParam(params, 'soil_ohm_m', med * 0.3048);
+      params.soil_source = 'measured';
       const sc = soilClassFor(med);
       params.soil_class = sc.id;
       params.soil = sc.soil;
       params.season = sc.season;
+    } else if (soilZone) {
+      params.soil_source = 'library';
     }
 
     const bondSite = String(fieldText(state, 'site.pool_bonding') || '');
@@ -1139,6 +1161,159 @@
     if (!filled.length) return null;
     return buildHeatmapHandoff(filled[0].state, Object.assign({}, filled[0].meta, { label: filled[0].meta.label })).snapshot;
   }
+  function soilLib(lib) {
+    if (lib) return lib;
+    if (typeof FDSoilLibrary !== 'undefined') return FDSoilLibrary;
+    try { return require('./soil-library.js'); } catch (e) { return { status: 'DRAFT', zones: [], sources: {}, disclaimer: '' }; }
+  }
+  function soilLibraryStates(lib) {
+    const seen = {};
+    const out = [];
+    for (const z of soilLib(lib).zones || []) {
+      if (seen[z.state]) continue;
+      seen[z.state] = true;
+      out.push({ state: z.state, state_name: z.state_name });
+    }
+    out.sort((a, b) => a.state_name.localeCompare(b.state_name));
+    return out;
+  }
+  function soilLibraryZones(lib, state) {
+    return (soilLib(lib).zones || []).filter(z => !state || z.state === state);
+  }
+  function soilFindZone(lib, zoneId) {
+    return (soilLib(lib).zones || []).find(z => z.zone_id === zoneId) || null;
+  }
+  function soilDisplayText(s) {
+    return String(s || '').replace(/\[([^\]]+)\]/g, '($1)');
+  }
+  function soilConfidenceBadge(zone) {
+    if (!zone) return 'none';
+    const screening = (zone.layers || []).some(ly => /screening default/i.test(ly.data_status || '') || ly.pedigree === 'assumed');
+    if (zone.effective_model_confidence === 'none') return 'none';
+    if (screening && zone.effective_model_confidence !== 'strong') return 'screening default';
+    return zone.effective_model_confidence || zone.review_index_confidence || 'thin';
+  }
+  function fmtDepthRange(topFt, botFt, topM, botM) {
+    const topF = topFt === null || topFt === undefined ? 0 : Number(topFt);
+    const topMeter = topM === null || topM === undefined ? topF * 0.3048 : Number(topM);
+    if (botFt === null || botFt === undefined || botFt === '') {
+      return '> ' + topF + ' ft (' + topMeter.toFixed(2) + ' m)';
+    }
+    const botF = Number(botFt);
+    const botMeter = botM === null || botM === undefined ? botF * 0.3048 : Number(botM);
+    return topF + '–' + botF + ' ft (' + topMeter.toFixed(2) + '–' + botMeter.toFixed(2) + ' m)';
+  }
+  function fmtRhoTriple(layer) {
+    const n = v => (v === null || v === undefined || v === '' ? '—' : Number(v).toFixed(0));
+    return n(layer.rho_low_ohm_ft) + ' / ' + n(layer.rho_typ_ohm_ft) + ' / ' + n(layer.rho_high_ohm_ft) +
+      ' Ω·ft (' + n(layer.rho_low_ohm_m) + ' / ' + n(layer.rho_typ_ohm_m) + ' / ' + n(layer.rho_high_ohm_m) + ' Ω·m)';
+  }
+  function seasonMultiplier(zone, season) {
+    const b = zone && zone.seasonal_brackets ? zone.seasonal_brackets : {};
+    if (season === 'wet') return Number(b.wet_multiplier || 0.7);
+    if (season === 'dry') return Number(b.dry_multiplier || 1.8);
+    return Number(b.normal_multiplier || 1);
+  }
+  function applySeasonToLayer(layer, season, zone, index) {
+    const copy = Object.assign({}, layer);
+    if (index !== 0) return copy;
+    const m = seasonMultiplier(zone, season);
+    if (m === 1) return copy;
+    ['rho_low', 'rho_typ', 'rho_high'].forEach(k => {
+      if (copy[k + '_ohm_ft'] !== null && copy[k + '_ohm_ft'] !== undefined) copy[k + '_ohm_ft'] = round(Number(copy[k + '_ohm_ft']) * m, 2);
+      if (copy[k + '_ohm_m'] !== null && copy[k + '_ohm_m'] !== undefined) copy[k + '_ohm_m'] = round(Number(copy[k + '_ohm_m']) * m, 2);
+    });
+    return copy;
+  }
+  function soilZoneView(lib, zoneId, opts) {
+    opts = opts || {};
+    const L = soilLib(lib);
+    const zone = soilFindZone(L, zoneId);
+    if (!zone) return null;
+    const season = opts.season === 'wet' || opts.season === 'dry' ? opts.season : 'normal';
+    let variant = opts.variant || '3-layer';
+    let layers = zone.layers;
+    if (zone.optional_variants && (variant === '4-layer' || variant === '5-layer')) {
+      const clay = Number(opts.clay_ft || 2.5);
+      const rock = Number(opts.rock_ft || 25);
+      const hit = (zone.optional_variants.variants || []).find(v =>
+        v.variant === variant && v.season === season && Number(v.clay_thickness_ft) === clay && Number(v.depth_to_rock_ft) === rock);
+      if (hit) layers = hit.layers;
+      else variant = '3-layer';
+    } else {
+      variant = '3-layer';
+    }
+    const shown = layers.map((ly, i) => {
+      const adj = variant === '3-layer' ? applySeasonToLayer(ly, season, zone, i) : ly;
+      const srcId = adj.source_id || '';
+      return Object.assign({}, adj, {
+        soil_rock_type: soilDisplayText(adj.soil_rock_type),
+        depth_label: fmtDepthRange(adj.depth_top_ft, adj.depth_bottom_ft, adj.depth_top_m, adj.depth_bottom_m),
+        rho_label: fmtRhoTriple(adj) + ' low/typ/high',
+        citation: soilDisplayText((L.sources && srcId && L.sources[srcId]) ? L.sources[srcId] : (adj.source_page_table || srcId || 'screening default')),
+      });
+    });
+    const citations = [];
+    shown.forEach(ly => { if (ly.citation && citations.indexOf(ly.citation) < 0) citations.push(ly.citation); });
+    if (zone.seasonal_brackets && zone.seasonal_brackets.source_id && L.sources[zone.seasonal_brackets.source_id]) {
+      const c = soilDisplayText(L.sources[zone.seasonal_brackets.source_id]);
+      if (citations.indexOf(c) < 0) citations.push(c);
+    }
+    return {
+      zone_id: zone.zone_id,
+      state: zone.state,
+      state_name: zone.state_name,
+      province: zone.physiographic_province,
+      season: season,
+      variant: variant,
+      clay_ft: opts.clay_ft || '',
+      rock_ft: opts.rock_ft || '',
+      confidence: soilConfidenceBadge(zone),
+      review_confidence: zone.review_index_confidence,
+      seasonal_note: soilDisplayText(zone.seasonal_brackets ? zone.seasonal_brackets.note : ''),
+      seasonal_status: soilDisplayText(zone.seasonal_brackets ? zone.seasonal_brackets.status : ''),
+      layers: shown,
+      citation: citations.join(' · '),
+      notes: soilDisplayText(zone.notes),
+      disclaimer: L.disclaimer,
+      status: 'DRAFT',
+      has_variants: !!zone.optional_variants,
+    };
+  }
+  function soilHeatmapChoice(lib, sel, wennerOhmFt) {
+    sel = sel || {};
+    const view = sel.zone_id ? soilZoneView(lib, sel.zone_id, sel) : null;
+    const measured = finiteNum(wennerOhmFt);
+    if (measured !== null) {
+      const sc = soilClassFor(measured);
+      return {
+        source: 'measured',
+        soil_ohm_ft: measured,
+        soil_ohm_m: measured * 0.3048,
+        soil: sc.soil,
+        season: sc.season,
+        soil_class: sc.id,
+        label: 'Measured Wenner ' + measured.toFixed(0) + ' Ω·ft (' + (measured * 0.3048).toFixed(0) + ' Ω·m) overrides library',
+        view: view,
+      };
+    }
+    const top = view && view.layers[0];
+    const rho = top ? Number(top.rho_typ_ohm_ft) : null;
+    const sc = rho !== null && isFinite(rho) ? soilClassFor(rho) : { id: 'S1', soil: 'DryBase', season: 'typ' };
+    if (sel.season === 'wet') { sc.soil = 'LowMoist'; sc.season = 'wet'; }
+    else if (sel.season === 'dry') { sc.soil = 'DryBase'; sc.season = 'dry'; }
+    else if (sel.season === 'normal' && view && view.zone_id === 'GA-PIEDMONT') { sc.soil = 'DryBase'; sc.season = 'typ'; }
+    return {
+      source: 'library',
+      soil_ohm_ft: rho,
+      soil_ohm_m: rho !== null ? rho * 0.3048 : null,
+      soil: sc.soil,
+      season: sc.season,
+      soil_class: sc.id,
+      label: view ? ('Library ' + view.zone_id + ' · ' + view.season) : 'Library screening default',
+      view: view,
+    };
+  }
   function persistHeatmapHandoff(storage, state, meta, remaining) {
     if (state && meta) {
       const hand = buildHeatmapHandoff(state, meta);
@@ -1185,7 +1360,7 @@
     return true;
   }
 
-  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, FIELD_GUIDE_PDF, HEATMAP_HTML, CLAMP_CHECKS, TAPS, TAP_2K, DEFAULT_SHUNT_MODEL, SHUNT_MODELS, ROTARY_POSITIONS, ROTARY_HOOKUP_NOTE,
+  return { APP_VERSION, SCHEMA_VERSION, CALC_VERSION, FIELD_GUIDE_PDF, HEATMAP_HTML, SOIL_LIBRARY_JS, CLAMP_CHECKS, TAPS, TAP_2K, DEFAULT_SHUNT_MODEL, SHUNT_MODELS, ROTARY_POSITIONS, ROTARY_HOOKUP_NOTE,
     WENNER_SPACINGS_FT, WENNER_STAKE_NOTE, CENTERLINE_STATIONS_FT, MIDSPAN_NOTE,
     BM869S_BURDEN_OHM, FLUKE_RANGES, BM_RANGES, EQUIPMENT, SECTIONS,
     POOL_SHELLS, POOL_BONDING, POOL_DECK, POOL_WATER, ISOLATOR_CHECKS, ISOLATOR_NOTE, HIGH_Z_SAG_NOTE,
@@ -1196,5 +1371,6 @@
     isHighZShell, shuntSagPct, poolTargetFlags, poolShellGuidance, remoteRodCheck, isolatorResults,
     exampleVisitSeed, needsExampleFill, visitCompleteness, buildHeatmapHandoff, buildHeatmapUrl,
     HEATMAP_HANDOFF_KEY, heatmapDeepLinkId, heatmapVisitBackHref, parseVisitDeepLink, resolveVisitDeepLink,
-    visitFilledForHeatmap, readHeatmapHandoff, writeHeatmapHandoff, nextHeatmapHandoff, persistHeatmapHandoff };
+    visitFilledForHeatmap, readHeatmapHandoff, writeHeatmapHandoff, nextHeatmapHandoff, persistHeatmapHandoff,
+    soilLibraryStates, soilLibraryZones, soilFindZone, soilConfidenceBadge, soilZoneView, soilHeatmapChoice, soilDisplayText };
 });

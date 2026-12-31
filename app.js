@@ -265,6 +265,7 @@
       chips('site.pool_bonding', 'Bonding', C.POOL_BONDING.map(s => ({ v: s.code, l: s.label }))) +
       chips('site.deck_type', 'Deck type', C.POOL_DECK.map(s => ({ v: s.code, l: s.label }))) +
       chips('site.water_type', 'Pool water', C.POOL_WATER.map(s => ({ v: s.code, l: s.label }))) +
+      soilZonePanel() +
       poolGuidanceBanner() +
       chips('site.construction_status', 'Construction (how known)', ['Observed', 'Documented', 'Inferred', 'Unknown']) +
       chips('site.condition', 'Deck condition for this visit', [{ v: 'wet', l: 'Wet' }, { v: 'dry', l: 'Dry' }]) +
@@ -594,6 +595,58 @@
     h += heatmapButton(true);
     return h + navBar(vp('iso'), vp('export'));
   };
+  function soilLib() { return self.FDSoilLibrary || { status: 'DRAFT', zones: [], sources: {}, disclaimer: 'Screening template only. Field Wenner surveys govern final design.' }; }
+  function selectField(key, label, options, opts) {
+    opts = opts || {};
+    const cur = val(key);
+    return '<label class="tlabel">' + esc(label) + '</label><select class="soilsel" data-select="' + esc(key) + '"' + (opts.disabled ? ' disabled' : '') + '>' +
+      '<option value="">' + esc(opts.placeholder || 'Select') + '</option>' +
+      options.map(o => '<option value="' + esc(o.v) + '"' + (String(cur) === String(o.v) ? ' selected' : '') + '>' + esc(o.l) + '</option>').join('') +
+      '</select>';
+  }
+  function soilZonePanel() {
+    const lib = soilLib();
+    const states = C.soilLibraryStates(lib).map(s => ({ v: s.state, l: s.state_name + ' (' + s.state + ')' }));
+    const st = val('site.soil_state');
+    const zones = C.soilLibraryZones(lib, st).map(z => ({ v: z.zone_id, l: z.zone_id + ' · ' + z.physiographic_province }));
+    const zoneId = val('site.soil_zone');
+    const season = val('site.soil_season') || 'normal';
+    const variant = val('site.soil_variant') || '3-layer';
+    const view = zoneId ? C.soilZoneView(lib, zoneId, { season, variant, clay_ft: val('site.soil_clay_ft') || 2.5, rock_ft: val('site.soil_rock_ft') || 25 }) : null;
+    const wenner = [];
+    for (const row of C.wennerRows(S())) if (row.rho.ok) wenner.push(row.rho.rho_ft);
+    const measured = wenner.length ? wenner.slice().sort((a, b) => a - b)[Math.floor(wenner.length / 2)] : null;
+    let h = '<h2>Soil zone (DRAFT library)</h2>' +
+      '<p class="why"><b>DRAFT.</b> Screening template only. Field Wenner surveys govern final design.</p>' +
+      selectField('site.soil_state', 'State', states, { placeholder: 'Select state' }) +
+      selectField('site.soil_zone', 'Soil zone', zones, { placeholder: st ? 'Select zone' : 'Select a state first', disabled: !st });
+    h += '<div class="tlabel">Season bracket</div><div class="chips">' +
+      [{ v: 'dry', l: 'Dry' }, { v: 'normal', l: 'Normal' }, { v: 'wet', l: 'Wet' }].map(o =>
+        '<button class="chip' + (season === o.v ? ' on' : '') + '" data-chip="site.soil_season" data-v="' + o.v + '">' + o.l + '</button>').join('') + '</div>';
+    if (view && view.has_variants) {
+      h += '<div class="tlabel">GA-PIEDMONT layer model</div><div class="chips">' +
+        [{ v: '3-layer', l: '3-layer default' }, { v: '4-layer', l: '4-layer optional' }, { v: '5-layer', l: '5-layer optional' }].map(o =>
+          '<button class="chip' + (variant === o.v ? ' on' : '') + '" data-chip="site.soil_variant" data-v="' + o.v + '">' + o.l + '</button>').join('') + '</div>';
+      if (variant === '4-layer' || variant === '5-layer') {
+        h += '<div class="tlabel">Clay thickness</div><div class="chips">' +
+          [1, 2.5, 5].map(n => '<button class="chip' + (String(val('site.soil_clay_ft') || 2.5) === String(n) ? ' on' : '') + '" data-chip="site.soil_clay_ft" data-v="' + n + '">' + n + ' ft (' + (n * 0.3048).toFixed(2) + ' m)</button>').join('') + '</div>';
+        h += '<div class="tlabel">Depth to rock</div><div class="chips">' +
+          [15, 25, 40].map(n => '<button class="chip' + (String(val('site.soil_rock_ft') || 25) === String(n) ? ' on' : '') + '" data-chip="site.soil_rock_ft" data-v="' + n + '">' + n + ' ft (' + (n * 0.3048).toFixed(2) + ' m)</button>').join('') + '</div>';
+      }
+    }
+    if (view) {
+      const badgeClass = view.confidence === 'screening default' ? 'screening' : view.confidence;
+      h += '<div class="soilcard"><span class="badge draft">DRAFT</span><span class="badge ' + badgeClass + '">' + esc(view.confidence) + '</span>' +
+        '<div><b>' + esc(view.zone_id) + '</b> · ' + esc(view.province) + '</div>' +
+        '<div class="small">' + esc(view.seasonal_note || view.seasonal_status || '') + '</div>' +
+        view.layers.map(ly => '<div class="soillayer"><b>Layer ' + ly.layer_num + ' · ' + esc(ly.soil_rock_type) + '</b>' +
+          esc(ly.depth_label) + '<br>' + esc(ly.rho_label) + '<br><span class="small">' + esc(ly.data_status) + ' · ' + esc(ly.citation) + '</span></div>').join('') +
+        '<div class="small">Source: ' + esc(view.citation) + '</div></div>';
+    }
+    if (measured !== null) h += '<div class="banner"><div><b>Measured Wenner overrides library.</b> Median apparent resistivity ' + measured.toFixed(0) + ' Ω·ft (' + (measured * 0.3048).toFixed(0) + ' Ω·m). Library layers stay visible for screening.</div></div>';
+    else if (view) h += '<div class="small">Soil source: library screening values. Enter Wenner readings on the 4620 tab to override.</div>';
+    return h;
+  }
   function poolGuidanceBanner() {
     const g = C.poolShellGuidance(S());
     if (!g.note && !g.flags.length) return '';
@@ -1016,7 +1069,7 @@
       if (ds.v === '' && /\.condition$/.test(k)) { await rec({ kind: 'void', field: k, reason: 'Cleared by operator', prev_value: val(k), screen: route().screen }); render(); return; }
       b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
       if (val(k) !== ds.v) await rec({ kind: 'set', field: k, value: ds.v, unit: '', screen: route().screen, prev_value: S().fields[k] ? S().fields[k].value : undefined, supersedes: S().fields[k] ? S().fields[k].record_id : undefined, reason: S().fields[k] ? 'Changed' : undefined });
-      if (k.startsWith('gnd.') || k.startsWith('site.pool_') || k.startsWith('site.deck_') || k.startsWith('site.water_') || k.startsWith('ref.') || k.startsWith('iso.') || k.startsWith('equip.shunt_box') || /\.kind$/.test(k) || /\.condition$/.test(k)) render();
+      if (k.startsWith('gnd.') || k.startsWith('site.pool_') || k.startsWith('site.deck_') || k.startsWith('site.water_') || k.startsWith('site.soil_') || k.startsWith('ref.') || k.startsWith('iso.') || k.startsWith('equip.shunt_box') || /\.kind$/.test(k) || /\.condition$/.test(k)) render();
       return;
     }
     if (ds.gear) { await setGear(ds.gear, ds.v); render(); return; }
@@ -1072,7 +1125,28 @@
     const t = e.target;
     if (t.id === 'camera') { await onPhotoFile(t.files && t.files[0]); return; }
     if (t.dataset && t.dataset.text) await saveText(t);
+    if (t.dataset && t.dataset.select) await saveSelect(t);
   });
+  async function saveSelect(t) {
+    const k = t.dataset.select; const v = t.value;
+    if (!V) return;
+    if (String(val(k) || '') === String(v)) return;
+    await rec({ kind: 'set', field: k, value: v, unit: '', screen: route().screen, prev_value: S().fields[k] ? S().fields[k].value : undefined, supersedes: S().fields[k] ? S().fields[k].record_id : undefined, reason: S().fields[k] ? 'Changed' : undefined });
+    if (k === 'site.soil_state') {
+      const zones = C.soilLibraryZones(soilLib(), v);
+      const cur = val('site.soil_zone');
+      if (cur && !zones.some(z => z.zone_id === cur)) {
+        await rec({ kind: 'set', field: 'site.soil_zone', value: '', unit: '', screen: 'site', reason: 'State changed' });
+      } else if (!cur && zones.length === 1) {
+        await rec({ kind: 'set', field: 'site.soil_zone', value: zones[0].zone_id, unit: '', screen: 'site' });
+      }
+      if (!val('site.soil_season')) await rec({ kind: 'set', field: 'site.soil_season', value: 'normal', unit: '', screen: 'site' });
+    }
+    if (k === 'site.soil_zone' && v === 'GA-PIEDMONT' && !val('site.soil_variant')) {
+      await rec({ kind: 'set', field: 'site.soil_variant', value: '3-layer', unit: '', screen: 'site' });
+    }
+    render();
+  }
   async function saveText(t) {
     const k = t.dataset.text; const v = t.value.trim();
     const f = S().fields[k];

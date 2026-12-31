@@ -10,6 +10,8 @@ The visit workflow records pool shell, bonding, deck, and water; 20 kΩ and 300 
 
 A practice visit fills every tab with anonymized EXAMPLE / MODELED DATA. The Home screen and top bar open the offline Field Guide (PDF). Open in Pool Heat Map carries the active visit into `docs/pool-heatmap.html`. Saving or editing a visit also updates the heat map handoff, so the map reloads the latest filled-in values even when opened with no query string. The heat map header **← Back to Site Visit** link returns to `../index.html?visit=` for that visit.
 
+The Site screen and the Pool Heat Map both have State and Zone pull-downs from the DRAFT soil library (`soil-library.js`, 50 states / 66 zones). Selecting a zone shows each layer’s soil type, depth in ft (m), and resistivity in Ω·ft (Ω·m) low/typ/high, plus the dry/normal/wet season bracket, confidence badge, and source citation. GA-PIEDMONT keeps the 3-layer model as the default and can switch to optional 4- and 5-layer variants. Field Wenner readings override library values and are labeled measured. The library is a screening template; field Wenner surveys govern final design.
+
 ## Installing on an Android phone (Chrome)
 
 1. Open https://jacobcolston28-cloud.github.io/field-data-app/ in Chrome while online.
