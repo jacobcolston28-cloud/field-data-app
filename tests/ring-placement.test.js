@@ -43,7 +43,8 @@ test('lookup uses corrected table values, including the lower C09 rail current',
 test('estimate and scaled labels follow table basis and NEV amplitude only', () => {
   const solved = R.mapCase(base());
   assert.strictEqual(solved.status, 'solved');
-  assert.strictEqual(solved.label, '');
+  assert.strictEqual(solved.label, 'solved');
+  assert.strictEqual(solved.row.estimate_flag, 'R');
   const nev = R.mapCase(base({ cust: 0.5 }));
   assert.strictEqual(nev.status, 'scaled');
   assert.strictEqual(nev.label, 'scaled');
@@ -86,7 +87,7 @@ test('cycling controls yields a matching table row, an estimate, a scaled value,
       assert.strictEqual(result.row.meter_20k_V, hit.meter_20k_V);
       assert.strictEqual(result.meter_V, hit.meter_20k_V);
       if (hit.estimate_flag === 'E') assert.strictEqual(result.label, 'estimate');
-      else assert.ok(result.label === '' || result.label === 'scaled');
+      else assert.ok(result.label === 'solved' || result.label === 'scaled');
     }
   }
   assert.ok(checked > 100);
@@ -108,10 +109,27 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Not solved for this combination/);
   assert.match(heat, /result\.label/);
   assert.match(heat, /labeled estimate/);
+  assert.match(heat, /S = solved, R = Richardson-extrapolated, E = estimate, U = below mesh noise/);
+  assert.match(heat, /Changing geometry, shell, deck or soil needs a new solve; only the NEV amplitude is scaled/);
+  assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.ok(!/Richardson/.test(heat));
-  assert.match(sw, /fd-shell-0\.1\.9-draft-b1/);
+  assert.match(sw, /fd-shell-0\.1\.9-draft-b2/);
+});
+
+test('r1 table labels C08 floating rail solved and C15 Meets', () => {
+  const rail = R.mapCase(base({ pool: 'G', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
+  assert.strictEqual(rail.case, 'C08');
+  assert.strictEqual(rail.row.estimate_flag, 'S');
+  assert.strictEqual(rail.label, 'solved');
+  assert.match(rail.row.basis, /finest local mesh solve/);
+  assert.strictEqual(rail.row.mA_p5, 0.5401);
+  const c15 = R.rows.filter(r => r.case === 'C15');
+  assert.strictEqual(c15.length, 4);
+  c15.forEach(r => assert.strictEqual(r.nec_2023, 'Meets NEC 2023 680.26(B)(2)(a) paved-perimeter method (bonded grid/mesh)'));
+  const mapped = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer' }));
+  assert.strictEqual(mapped.case, 'C15');
+  assert.match(mapped.row.nec_2023, /^Meets NEC 2023 680\.26/);
 });
 
 if (!process.exitCode) console.log('\n' + passed + ' tests passed');

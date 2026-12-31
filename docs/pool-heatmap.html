@@ -271,6 +271,7 @@
     </fieldset>
     <fieldset id="ringPlaceBox"><legend>2b &middot; Ring Placement &amp; Touch Readout (DRAFT)</legend>
       <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values follow the page settings. Estimate rows are labeled estimate. NEV amplitude rescaling is labeled scaled. Other combinations show Not solved for this combination.</div>
+      <div class="hint" id="flagLegend">Flag legend: S = solved, R = Richardson-extrapolated, E = estimate, U = below mesh noise.</div>
       <div id="ringPlacementWrap">
         <label class="opt" for="ringPlacement">Ring placement</label>
         <select id="ringPlacement">
@@ -292,6 +293,7 @@
         <option value="200">200 Ω</option>
       </select>
       <div id="touchReadout" class="hint">Select a ring case to see the meter reading and shock current.</div>
+      <div class="hint" id="touchScaleNote">Changing geometry, shell, deck or soil needs a new solve; only the NEV amplitude is scaled.</div>
     </fieldset>
     <fieldset><legend>3 &middot; Deck & Water</legend>
       <div class="row">
@@ -2366,7 +2368,7 @@ function v6Panels(){
     const row = result.row;
     const tag = result.label ? " <b>"+result.label+"</b>" : "";
     out.innerHTML =
-      "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+tag+"<br>"+
+      "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · flag "+row.estimate_flag+tag+"<br>"+
       "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
       "Meter reading on the "+(SHUNT[result.shunt]||result.shunt)+" shunt: <b>"+result.meter_V+" V</b>"+tag+"<br>"+
       "Open-circuit voltage: <b>"+result.Voc_V+" V</b>"+tag+"<br>"+
