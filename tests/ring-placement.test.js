@@ -36,9 +36,34 @@ test('lookup uses corrected table values, including the lower C09 rail current',
   const rail = R.mapCase(base({ pool: 'P', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
   assert.strictEqual(rail.row.mA_p5, 0.777);
   assert.ok(rail.row.mA_p5 < 1.137);
+  assert.strictEqual(rail.status, 'estimate');
+  assert.strictEqual(rail.label, 'estimate');
 });
 
-test('cycling controls yields a matching table row, a scaled value, or Not solved', () => {
+test('estimate and scaled labels follow table basis and NEV amplitude only', () => {
+  const solved = R.mapCase(base());
+  assert.strictEqual(solved.status, 'solved');
+  assert.strictEqual(solved.label, '');
+  const nev = R.mapCase(base({ cust: 0.5 }));
+  assert.strictEqual(nev.status, 'scaled');
+  assert.strictEqual(nev.label, 'scaled');
+  const paver = R.mapCase(base({ deck: 'paver' }));
+  assert.strictEqual(paver.case, 'C10');
+  assert.strictEqual(paver.status, 'estimate');
+  assert.strictEqual(paver.label, 'estimate');
+  assert.ok(!/scaled/.test(paver.label));
+  const paverNev = R.mapCase(base({ deck: 'paver', cust: 0.5 }));
+  assert.strictEqual(paverNev.status, 'estimate_scaled');
+  assert.strictEqual(paverNev.label, 'estimate, scaled');
+  const vinyl = R.mapCase(base({ pool: 'S' }));
+  assert.strictEqual(vinyl.case, 'C02');
+  assert.strictEqual(vinyl.label, 'estimate');
+  const place = R.mapCase(base({ ringPlacement: 'a_deck' }));
+  assert.strictEqual(place.status, 'estimate');
+  assert.strictEqual(place.label, 'estimate');
+});
+
+test('cycling controls yields a matching table row, an estimate, a scaled value, or Not solved', () => {
   const pools = ['G', 'S', 'P', 'F'];
   const bonds = ['ring', 'grid3', 'paver3', 'wwm_bond', 'wwm_unb'];
   const decks = ['concrete', 'paver'];
@@ -54,17 +79,20 @@ test('cycling controls yields a matching table row, a scaled value, or Not solve
         assert.strictEqual(result.message, 'Not solved for this combination');
         continue;
       }
-      assert.ok(result.status === 'solved' || result.status === 'scaled');
+      assert.ok(result.status === 'solved' || result.status === 'estimate' || result.status === 'scaled' || result.status === 'estimate_scaled');
       assert.ok(result.row);
       const hit = R.rows.find(r => r.case === result.row.case && r.ring_placement === result.row.ring_placement && r.point === result.row.point && r.path === result.row.path);
       assert.ok(hit, 'readout row must exist in the table');
       assert.strictEqual(result.row.meter_20k_V, hit.meter_20k_V);
       assert.strictEqual(result.meter_V, hit.meter_20k_V);
+      if (hit.estimate_flag === 'E') assert.strictEqual(result.label, 'estimate');
+      else assert.ok(result.label === '' || result.label === 'scaled');
     }
   }
   assert.ok(checked > 100);
   const scaled = R.mapCase(base({ cust: 0.5 }));
   assert.strictEqual(scaled.status, 'scaled');
+  assert.strictEqual(scaled.label, 'scaled');
   assert.ok(scaled.meter_V > scaled.row.meter_20k_V);
   assert.strictEqual(scaled.Rbody_p5_ohm, scaled.row.Rbody_p5_ohm);
   const shunt = R.mapCase(base({ shunt: '300' }));
@@ -78,6 +106,8 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /id="touchShunt"/);
   assert.match(heat, /Voltage across body \+ contact/);
   assert.match(heat, /Not solved for this combination/);
+  assert.match(heat, /result\.label/);
+  assert.match(heat, /labeled estimate/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
   assert.ok(!/Richardson/.test(heat));

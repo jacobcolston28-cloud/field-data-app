@@ -101,12 +101,19 @@
 
     const extra = (c.custKind === 'nev') ? Number(c.cust || 0) : 0;
     const scale = extra > 0 ? (ISO_NEV_V + extra) / ISO_NEV_V : 1;
-    const scaled = scale !== 1 || row.estimate_flag === 'E' || /estimate|mesh factor/i.test(row.basis || '');
+    const isEstimate = row.estimate_flag === 'E' || /estimate|mesh factor/i.test(row.basis || '');
+    const amplitudeScaled = scale !== 1;
+    let status = 'solved';
+    let label = '';
+    if (isEstimate && amplitudeScaled) { status = 'estimate_scaled'; label = 'estimate, scaled'; }
+    else if (isEstimate) { status = 'estimate'; label = 'estimate'; }
+    else if (amplitudeScaled) { status = 'scaled'; label = 'scaled'; }
     const shunt = String(c.shunt || '20000');
     const meterField = SHUNT_FIELD[shunt] || 'meter_20k_V';
     function sv(v) { return scale === 1 ? v : Math.round(v * scale * 10000) / 10000; }
     return {
-      status: scaled ? 'scaled' : 'solved',
+      status: status,
+      label: label,
       case: cs,
       row: row,
       scale: scale,

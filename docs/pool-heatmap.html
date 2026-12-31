@@ -270,7 +270,7 @@
       <label class="opt" style="margin-top:4px"><input type="checkbox" id="rail">Unbonded Handrail / Ladder Touch Fault</label>
     </fieldset>
     <fieldset id="ringPlaceBox"><legend>2b &middot; Ring Placement &amp; Touch Readout (DRAFT)</legend>
-      <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values follow the page settings. Solved rows use the lookup table. Scaled rows are labeled scaled. Other combinations show Not solved for this combination.</div>
+      <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values follow the page settings. Estimate rows are labeled estimate. NEV amplitude rescaling is labeled scaled. Other combinations show Not solved for this combination.</div>
       <div id="ringPlacementWrap">
         <label class="opt" for="ringPlacement">Ring placement</label>
         <select id="ringPlacement">
@@ -2364,7 +2364,7 @@ function v6Panels(){
       return;
     }
     const row = result.row;
-    const tag = result.status === "scaled" ? " <b>scaled</b>" : "";
+    const tag = result.label ? " <b>"+result.label+"</b>" : "";
     out.innerHTML =
       "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+tag+"<br>"+
       "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
