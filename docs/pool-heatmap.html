@@ -31,6 +31,14 @@
   .sl .lab b{color:var(--accent)}
   input[type=range]{width:100%;margin:1px 0}
   select{width:100%;padding:3px;font-size:12.5px}
+  #soilState,#soilZone,#soilSeason,#soilVariant,#soilClay,#soilRock{width:100%;padding:6px;font-size:13px;margin:3px 0 6px}
+  .soilbadge{display:inline-block;font-weight:700;font-size:11px;padding:1px 6px;border-radius:3px;margin:0 4px 4px 0}
+  .soilbadge.draft{background:#f2b705;color:#1b2430}
+  .soilbadge.strong{background:#d9f2e3;color:#146c36}
+  .soilbadge.thin{background:#fff3cd;color:#7a5600}
+  .soilbadge.none{background:#f8d0cd;color:#8f1212}
+  .soilbadge.screening{background:#ffe0c2;color:#8a3d00}
+  .soillayer{border-top:1px solid var(--line);padding:4px 0;font-size:11.5px;line-height:1.35}
   .hint{font-size:11px;color:var(--muted);line-height:1.3;margin-top:2px}
   .content{display:flex;flex-direction:column;gap:8px;min-width:0}
   .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -205,6 +213,42 @@
 
 <main>
   <aside class="panel">
+    <fieldset id="soilZoneBox"><legend>0 &middot; State &amp; Soil Zone (DRAFT)</legend>
+      <div class="hint"><b>DRAFT.</b> Screening template only. Field Wenner surveys govern final design.</div>
+      <label class="opt" for="soilState">State</label>
+      <select id="soilState"></select>
+      <label class="opt" for="soilZone">Soil zone</label>
+      <select id="soilZone"></select>
+      <label class="opt" for="soilSeason">Season bracket</label>
+      <select id="soilSeason">
+        <option value="dry">Dry</option>
+        <option value="normal" selected>Normal</option>
+        <option value="wet">Wet</option>
+      </select>
+      <div id="soilVariantBox" style="display:none">
+        <label class="opt" for="soilVariant">GA-PIEDMONT layer model</label>
+        <select id="soilVariant">
+          <option value="3-layer" selected>3-layer default</option>
+          <option value="4-layer">4-layer optional</option>
+          <option value="5-layer">5-layer optional</option>
+        </select>
+        <div id="soilGeomBox" style="display:none">
+          <label class="opt" for="soilClay">Clay thickness</label>
+          <select id="soilClay">
+            <option value="1">1 ft (0.30 m)</option>
+            <option value="2.5" selected>2.5 ft (0.76 m)</option>
+            <option value="5">5 ft (1.52 m)</option>
+          </select>
+          <label class="opt" for="soilRock">Depth to rock</label>
+          <select id="soilRock">
+            <option value="15">15 ft (4.57 m)</option>
+            <option value="25" selected>25 ft (7.62 m)</option>
+            <option value="40">40 ft (12.19 m)</option>
+          </select>
+        </div>
+      </div>
+      <div id="soilZoneReadout" class="hint">Select a state, then a soil zone.</div>
+    </fieldset>
     <fieldset><legend>1 &middot; Pool Type</legend>
       <label class="opt"><input type="radio" name="pool" value="G" checked>Gunite / Shotcrete (conductive shell)</label>
       <label class="opt"><input type="radio" name="pool" value="S">Steel-Wall Vinyl Liner</label>
@@ -2198,6 +2242,110 @@ function v6Panels(){
 
 
 </script>
+<script src="../soil-library.js"></script>
+<script src="../core.js"></script>
+<script>
+(function(){
+  function lib(){ return self.FDSoilLibrary || {zones:[], sources:{}, disclaimer:"Screening template only. Field Wenner surveys govern final design.", status:"DRAFT"}; }
+  function core(){ return self.FDCore; }
+  function fillStates(){
+    const sel = document.getElementById("soilState");
+    if(!sel || !core()) return;
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">Select state</option>' + core().soilLibraryStates(lib()).map(s => '<option value="'+s.state+'">'+s.state_name+' ('+s.state+')</option>').join("");
+    if(cur) sel.value = cur;
+  }
+  function fillZones(){
+    const st = document.getElementById("soilState").value;
+    const sel = document.getElementById("soilZone");
+    const zones = core() ? core().soilLibraryZones(lib(), st) : [];
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">'+(st ? "Select zone" : "Select a state first")+'</option>' + zones.map(z => '<option value="'+z.zone_id+'">'+z.zone_id+' · '+z.physiographic_province+'</option>').join("");
+    if(cur && zones.some(z => z.zone_id === cur)) sel.value = cur;
+    else if(zones.length === 1) sel.value = zones[0].zone_id;
+  }
+  function currentSel(){
+    return {
+      zone_id: document.getElementById("soilZone").value,
+      season: document.getElementById("soilSeason").value || "normal",
+      variant: document.getElementById("soilVariant").value || "3-layer",
+      clay_ft: document.getElementById("soilClay").value || 2.5,
+      rock_ft: document.getElementById("soilRock").value || 25
+    };
+  }
+  function measuredWenner(){
+    try {
+      const snap = JSON.parse(localStorage.getItem("fieldDataApp.heatmapHandoff") || "null");
+      if(snap && snap.params && snap.params.soil_source === "measured" && snap.params.soil_ohm_ft) return Number(snap.params.soil_ohm_ft);
+    } catch(e) {}
+    const q = new URLSearchParams(location.search);
+    if(q.get("soil_source") === "measured" && q.get("soil_ohm_ft")) return Number(q.get("soil_ohm_ft"));
+    return null;
+  }
+  function renderSoilZone(applyModel){
+    const C = core(); if(!C) return;
+    const sel = currentSel();
+    const variantBox = document.getElementById("soilVariantBox");
+    const geomBox = document.getElementById("soilGeomBox");
+    variantBox.style.display = sel.zone_id === "GA-PIEDMONT" ? "block" : "none";
+    geomBox.style.display = (sel.zone_id === "GA-PIEDMONT" && sel.variant !== "3-layer") ? "block" : "none";
+    const out = document.getElementById("soilZoneReadout");
+    if(!sel.zone_id){ out.textContent = "Select a state, then a soil zone."; return; }
+    const measured = measuredWenner();
+    const choice = C.soilHeatmapChoice(lib(), sel, measured);
+    const view = choice.view;
+    if(!view){ out.textContent = "Zone not found in the DRAFT library."; return; }
+    const badge = view.confidence === "screening default" ? "screening" : view.confidence;
+    let html = '<span class="soilbadge draft">DRAFT</span><span class="soilbadge '+badge+'">'+view.confidence+'</span>';
+    html += '<div><b>'+view.zone_id+'</b> · '+view.province+'</div>';
+    html += '<div>'+(choice.source === "measured" ? "<b>Measured Wenner overrides library.</b> " : "<b>Library screening values.</b> ") + choice.label + '</div>';
+    if(view.seasonal_note) html += '<div>'+view.seasonal_note+'</div>';
+    view.layers.forEach(ly => {
+      html += '<div class="soillayer"><b>Layer '+ly.layer_num+' · '+ly.soil_rock_type+'</b>'+ly.depth_label+'<br>'+ly.rho_label+'<br>'+ly.data_status+' · '+ly.citation+'</div>';
+    });
+    html += '<div>Source: '+view.citation+'</div>';
+    html += '<div><b>DRAFT.</b> '+lib().disclaimer+'</div>';
+    out.innerHTML = html;
+    if(applyModel){
+      const season = document.getElementById("season");
+      if(season && choice.season) season.value = choice.season;
+      if(choice.soil){
+        const soil = document.querySelector('input[name="v4soil"][value="'+choice.soil+'"]');
+        if(soil){ soil.checked = true; soil.dispatchEvent(new Event("change", {bubbles:true})); }
+      }
+      if(typeof readInputs === "function") readInputs();
+      if(typeof refresh === "function") refresh();
+    }
+  }
+  function applySoilFromHandoff(h){
+    if(!h) return;
+    if(h.soil_state) document.getElementById("soilState").value = h.soil_state;
+    fillZones();
+    if(h.soil_zone) document.getElementById("soilZone").value = h.soil_zone;
+    if(h.soil_season) document.getElementById("soilSeason").value = h.soil_season;
+    if(h.soil_variant) document.getElementById("soilVariant").value = h.soil_variant;
+    if(h.soil_clay_ft) document.getElementById("soilClay").value = String(h.soil_clay_ft);
+    if(h.soil_rock_ft) document.getElementById("soilRock").value = String(h.soil_rock_ft);
+    renderSoilZone(true);
+  }
+  function bindSoil(){
+    fillStates();
+    document.getElementById("soilState").value = "GA";
+    fillZones();
+    document.getElementById("soilZone").value = "GA-PIEDMONT";
+    ["soilState","soilZone","soilSeason","soilVariant","soilClay","soilRock"].forEach(id => {
+      document.getElementById(id).addEventListener("change", () => {
+        if(id === "soilState") fillZones();
+        renderSoilZone(true);
+      });
+    });
+    renderSoilZone(false);
+    window.__applySoilFromHandoff = applySoilFromHandoff;
+  }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindSoil);
+  else bindSoil();
+})();
+</script>
 <script>
 (function(){
   const HANDOFF_KEY = "fieldDataApp.heatmapHandoff";
@@ -2292,6 +2440,7 @@ function v6Panels(){
     else if(h.shell === "G" || h.shell === "S") setV4("v4shell", "G");
     if(h.mit) setV4("v4mit", h.mit);
     if(typeof drawV4 === "function"){ try { drawV4(); } catch (e) { /* canvases may still be initializing */ } }
+    if(typeof window.__applySoilFromHandoff === "function") window.__applySoilFromHandoff(h);
   }
   function restoreModeledDefaults(){
     const pool = document.querySelector('input[name=pool][value=G]'); if(pool) pool.checked = true;
