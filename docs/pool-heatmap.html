@@ -31,7 +31,7 @@
   .sl .lab b{color:var(--accent)}
   input[type=range]{width:100%;margin:1px 0}
   select{width:100%;padding:3px;font-size:12.5px}
-  #soilState,#soilZone,#soilSeason,#soilVariant,#soilClay,#soilRock,#ringPlacement,#touchPoint,#touchPath{width:100%;padding:6px;font-size:13px;margin:3px 0 6px}
+  #soilState,#soilZone,#soilSeason,#soilVariant,#soilClay,#soilRock,#ringPlacement,#touchPoint,#touchPath,#touchShunt{width:100%;padding:6px;font-size:13px;margin:3px 0 6px}
   #touchReadout{font-size:12px;line-height:1.4;margin-top:4px}
   #touchReadout .ma{font-weight:800;padding:1px 6px;border-radius:3px}
   #touchReadout .ma.low{background:#e6e8ee;color:#243044}
@@ -284,6 +284,13 @@
       <select id="touchPoint"></select>
       <label class="opt" for="touchPath">Contact path</label>
       <select id="touchPath"></select>
+      <label class="opt" for="touchShunt">Shunt</label>
+      <select id="touchShunt">
+        <option value="20000" selected>20 kΩ</option>
+        <option value="500">500 Ω</option>
+        <option value="300">300 Ω</option>
+        <option value="200">200 Ω</option>
+      </select>
       <div id="touchReadout" class="hint">Select a ring case to see the meter reading and shock current.</div>
     </fieldset>
     <fieldset><legend>3 &middot; Deck & Water</legend>
@@ -2277,34 +2284,42 @@ function v6Panels(){
     "c_both":"Both rings tied"
   };
   const POINT = {
-    v5_point: "v5 point",
-    shell_3ft: "3 ft (0.91 m) from the shell",
+    v5_point_3ft_from_water: "v5 point, 3 ft (0.91 m) from water",
+    shell_point_3ft_from_shell: "3 ft (0.91 m) from the shell",
     floating_handrail: "Floating handrail"
   };
   const PATH = {
-    water_to_deck: "Water to deck",
-    wet_foot_on_deck: "Wet foot on deck",
-    in_water_hand_to_rail: "In-water hand-to-rail"
+    water_to_deck_hand_on_deck: "Water to deck, hand on deck",
+    on_deck_hand_in_water: "On deck, hand in water",
+    in_water_hand_to_rail: "In-water hand-to-rail",
+    all: "All paths"
   };
-  function data(){ return self.FDRingPlacement || {touch_points:[], status:"DRAFT"}; }
-  function pool(){ const el=document.querySelector('input[name=pool]:checked'); return el ? el.value : "G"; }
-  function bond(){ const el=document.querySelector('input[name=bond]:checked'); return el ? el.value : "ring"; }
-  function railOn(){ const el=document.getElementById("rail"); return !!(el && el.checked); }
-  function activeCase(){
-    if(railOn()){
-      if(pool()==="G") return "C08";
-      if(pool()==="P") return "C09";
-      return "C14";
-    }
-    if(bond()!=="ring") return "";
-    if(pool()==="G") return "C01";
-    if(pool()==="P") return "C03";
-    return "";
-  }
-  function rowsFor(cs, placement){
-    return data().touch_points.filter(t => t.case===cs && t.placement===placement);
+  const SHUNT = { "20000": "20 kΩ", "500": "500 Ω", "300": "300 Ω", "200": "200 Ω" };
+  function data(){ return self.FDRingPlacement || {rows:[], status:"DRAFT", mapCase:function(){ return {status:"not_solved", message:"Not solved for this combination"}; }}; }
+  function checked(name, fallback){ const el=document.querySelector('input[name='+name+']:checked'); return el ? el.value : fallback; }
+  function controls(){
+    return {
+      pool: checked("pool","G"),
+      bond: checked("bond","ring"),
+      deck: checked("deck","paver"),
+      water: checked("water","fresh"),
+      scn: checked("scn","ISO"),
+      season: (document.getElementById("season")||{}).value || "typ",
+      rail: !!(document.getElementById("rail") && document.getElementById("rail").checked),
+      ringPlacement: (document.getElementById("ringPlacement")||{}).value || "as-modeled",
+      touchPoint: (document.getElementById("touchPoint")||{}).value || "",
+      touchPath: (document.getElementById("touchPath")||{}).value || "",
+      shunt: (document.getElementById("touchShunt")||{}).value || "20000",
+      soilZone: (document.getElementById("soilZone")||{}).value || "GA-PIEDMONT",
+      soilVariant: (document.getElementById("soilVariant")||{}).value || "3-layer",
+      custKind: (document.getElementById("custKind")||{}).value || "nev",
+      cust: Number((document.getElementById("cust")||{}).value || 0),
+      nb: Number((document.getElementById("nb")||{}).value || 28),
+      ref: Number((document.getElementById("ref")||{}).value || 98)
+    };
   }
   function fillSelect(sel, values, labels, keep){
+    if(!sel) return;
     const cur = keep && values.indexOf(sel.value)>=0 ? sel.value : values[0];
     sel.innerHTML = values.map(v => '<option value="'+v+'">'+(labels[v]||v)+'</option>').join("");
     if(cur) sel.value = cur;
@@ -2319,61 +2334,58 @@ function v6Panels(){
     if(v <= 1) return "0.5 to 1 mA";
     return "above 1 mA";
   }
-  function basisNote(b){
-    const s = String(b||"");
-    if(/finest/i.test(s) && /Zs assumed/i.test(s)) return "finest mesh; Z_s assumed";
-    if(/scaled estimate/i.test(s) && /Zs assumed/i.test(s)) return "scaled estimate; Z_s assumed";
-    if(/finest/i.test(s)) return "finest mesh";
-    if(/scaled/i.test(s)) return "scaled estimate";
-    return s.replace(/Zs/g, "Z_s");
+  function candidateRows(c){
+    const rows = data().rows || [];
+    return rows.filter(r => {
+      if(c.rail) return r.case==="C08" || r.case==="C09" || r.case==="C14";
+      return true;
+    });
   }
   function renderTouch(){
-    const cs = activeCase();
     const placeWrap = document.getElementById("ringPlacementWrap");
-    const placeSel = document.getElementById("ringPlacement");
     const pointSel = document.getElementById("touchPoint");
     const pathSel = document.getElementById("touchPath");
     const out = document.getElementById("touchReadout");
-    if(!cs){
-      placeWrap.style.display = "none";
-      pointSel.innerHTML = "";
-      pathSel.innerHTML = "";
-      out.innerHTML = "<b>DRAFT.</b> Ring placement readout is available for the gunite ring case, the polymer ring case, and the handrail cases.";
+    const c = controls();
+    const rail = c.rail;
+    placeWrap.style.display = rail ? "none" : "block";
+    const poolRows = (data().rows||[]);
+    const points = [];
+    poolRows.forEach(r => { if(points.indexOf(r.point)<0) points.push(r.point); });
+    fillSelect(pointSel, points, POINT, true);
+    const paths = [];
+    poolRows.filter(r => r.point===pointSel.value).forEach(r => { if(paths.indexOf(r.path)<0) paths.push(r.path); });
+    fillSelect(pathSel, paths.length ? paths : ["water_to_deck_hand_on_deck"], PATH, true);
+    c.touchPoint = pointSel.value;
+    c.touchPath = pathSel.value;
+    const result = data().mapCase(c);
+    if(!result || result.status === "not_solved"){
+      out.innerHTML = "<b>DRAFT.</b> Not solved for this combination";
       return;
     }
-    const handrail = cs==="C08" || cs==="C09" || cs==="C14";
-    placeWrap.style.display = handrail ? "none" : "block";
-    const placement = handrail ? "as-modeled" : (placeSel.value || "as-modeled");
-    const rows = rowsFor(cs, placement);
-    const points = [];
-    rows.forEach(r => { if(points.indexOf(r.point)<0) points.push(r.point); });
-    fillSelect(pointSel, points, POINT, true);
-    const pathRows = rows.filter(r => r.point === pointSel.value);
-    const paths = [];
-    pathRows.forEach(r => { if(paths.indexOf(r.path)<0) paths.push(r.path); });
-    fillSelect(pathSel, paths, PATH, true);
-    const row = pathRows.find(r => r.path === pathSel.value) || pathRows[0];
-    if(!row){ out.textContent = "No DRAFT readout for this selection."; return; }
-    const src = (row.source_tags||[]).map(s => "<div>"+s+"</div>").join("");
+    const row = result.row;
+    const tag = result.status === "scaled" ? " <b>scaled</b>" : "";
     out.innerHTML =
-      "<b>DRAFT</b> · "+cs+" · "+(PLACE[placement]||placement)+"<br>"+
+      "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+tag+"<br>"+
       "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
-      "Meter reading on the 20 kΩ tap: <b>"+row.meter_V_20k+" V</b><br>"+
-      "Open-circuit voltage: <b>"+row.Voc+" V</b><br>"+
+      "Meter reading on the "+(SHUNT[result.shunt]||result.shunt)+" shunt: <b>"+result.meter_V+" V</b>"+tag+"<br>"+
+      "Open-circuit voltage: <b>"+result.Voc_V+" V</b>"+tag+"<br>"+
       "Contact path: <b>"+(PATH[row.path]||row.path)+"</b><br>"+
-      "Body resistance: <b>"+row.Rbody_5+" Ω</b> at 5% · <b>"+row.Rbody_50+" Ω</b> at 50%<br>"+
-      "Voltage across the body: <b>"+row.Vbody_5+" V</b> at 5% · <b>"+row.Vbody_50+" V</b> at 50%<br>"+
-      "Shock current: <span class=\"ma "+maClass(row.mA_5)+"\">"+row.mA_5+" mA</span> at 5% ("+maWord(row.mA_5)+") · "+
-      "<span class=\"ma "+maClass(row.mA_50)+"\">"+row.mA_50+" mA</span> at 50% ("+maWord(row.mA_50)+")<br>"+
-      "Basis: "+basisNote(row.basis)+
-      "<details><summary>Sources</summary>"+src+"</details>";
+      "Body resistance: <b>"+result.Rbody_p5_ohm+" Ω</b> at 5% · <b>"+result.Rbody_p50_ohm+" Ω</b> at 50%<br>"+
+      "Voltage across the body: <b>"+result.Vbody_p5_V+" V</b> at 5% · <b>"+result.Vbody_p50_V+" V</b> at 50%"+tag+"<br>"+
+      "Voltage across body + contact: <b>"+result.Vperson_p5_V+" V</b> at 5% · <b>"+result.Vperson_p50_V+" V</b> at 50%"+tag+"<br>"+
+      "Shock current: <span class=\"ma "+maClass(result.mA_p5)+"\">"+result.mA_p5+" mA</span> at 5% ("+maWord(result.mA_p5)+") · "+
+      "<span class=\"ma "+maClass(result.mA_p50)+"\">"+result.mA_p50+" mA</span> at 50% ("+maWord(result.mA_p50)+")"+tag+"<br>"+
+      "NEC 2023 680.26: "+row.nec_2023+"<br>"+
+      "Basis: "+data().basisText(row)+
+      "<details><summary>Sources</summary><div>"+data().basisText(row)+"</div><div>"+row.description+"</div></details>";
   }
   function bindTouch(){
-    ["ringPlacement","touchPoint","touchPath"].forEach(id => {
+    ["ringPlacement","touchPoint","touchPath","touchShunt","season","custKind","soilZone","soilVariant","soilState","soilSeason"].forEach(id => {
       const el = document.getElementById(id);
-      if(el) el.addEventListener("change", renderTouch);
+      if(el){ el.addEventListener("change", renderTouch); el.addEventListener("input", renderTouch); }
     });
-    document.querySelectorAll('input[name=pool], input[name=bond], #rail').forEach(el => {
+    document.querySelectorAll('input[name=pool], input[name=bond], input[name=deck], input[name=water], input[name=scn], #rail, #cust, #nb, #ref').forEach(el => {
       el.addEventListener("change", renderTouch);
       el.addEventListener("input", renderTouch);
     });
