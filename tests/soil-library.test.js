@@ -97,7 +97,7 @@ test('both apps expose State and Zone pull-downs, DRAFT label, and offline cache
   assert.match(heat, /Wenner surveys govern final design/);
   assert.ok(!/pending math check/i.test(heat));
   assert.ok(!/pending math check/i.test(app));
-  assert.match(sw, /fd-shell-0\.1\.11-draft-b1/);
+  assert.match(sw, /fd-shell-0\.1\.11-draft-b2/);
   assert.match(sw, /soil-library\.js/);
 });
 

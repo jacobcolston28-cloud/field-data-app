@@ -125,7 +125,36 @@
   <button type="button" data-tab="19">Sec 19 · Uncleared Neighbor Faults</button>
   <button type="button" data-tab="20">Sec 20 · Nearby Lightning Strikes</button>
   <button type="button" data-tab="tub">Hot tub</button>
+  <button type="button" data-tab="compare" id="compareTab">Model vs Field</button>
 </nav>
+<div id="compareWrap" class="panel" style="display:none;margin:10px;padding:12px">
+  <h2>Model vs Field (DRAFT)</h2>
+  <p class="hint"><b>DRAFT.</b> Predicted values are the lookup rows for the case, ring, build era, fault, or hot-tub selection already set on this page. Field readings stay on this device.</p>
+  <label class="opt" for="compareLabel">Comparison label</label>
+  <input id="compareLabel" value="Site comparison 1">
+  <label class="opt" for="compareSaved">Saved comparisons</label>
+  <select id="compareSaved"></select>
+  <label class="opt" for="compareWennerA">Wenner probe spacing</label>
+  <input id="compareWennerA" inputmode="decimal" placeholder="ft">
+  <label class="opt" for="compareWennerUnit">Spacing unit</label>
+  <select id="compareWennerUnit"><option value="ft" selected>ft (m)</option><option value="m">m (converted to ft)</option></select>
+  <label class="opt" for="compareWennerR">Wenner resistance (ohm)</label>
+  <input id="compareWennerR" inputmode="decimal">
+  <label class="opt" for="compareWater">Water conductivity if measured (µS/cm)</label>
+  <input id="compareWater" inputmode="decimal">
+  <label class="opt" for="compareTempF">Water temperature if measured (°F (°C))</label>
+  <input id="compareTempF" inputmode="decimal">
+  <label class="opt" for="compareNotes">Notes</label>
+  <textarea id="compareNotes" rows="2"></textarea>
+  <div>
+    <button type="button" id="compareExample">Fill EXAMPLE values</button>
+    <button type="button" id="compareSave">Save comparison</button>
+    <button type="button" id="compareNew">New comparison</button>
+    <button type="button" id="compareExport">Export CSV</button>
+  </div>
+  <div id="compareSummary" class="hint"></div>
+  <div id="compareSheet"></div>
+</div>
 <div id="hotTubWrap" class="panel" style="display:none;margin:10px;padding:12px">
   <h2>Hot tub / packaged spa (DRAFT)</h2>
   <p class="hint"><b>DRAFT.</b> Values are the Hot Tub Shock Number Pack rows. NEC 2023 680.42(B) (VERIFY) and 680.26(B)(2)(a) (VERIFY). NEC: VERIFY in NFPA LiNK.</p>
@@ -1675,6 +1704,7 @@ function setTab(tab){
   const v3main=document.querySelector("main");
   const wrap=$("v4wrap");
   if(tab==="v3"){ v3main.style.display=""; wrap.classList.remove("on"); }
+  else if(tab==="tub" || tab==="compare"){ wrap.classList.remove("on"); }
   else {
     v3main.style.display="none"; wrap.classList.add("on");
     v4.sec = +tab;
@@ -2918,5 +2948,7 @@ function v6Panels(){
 })();
 </script>
 <script src="../lookup-ui.js"></script>
+<script src="../compare-model.js"></script>
+<script src="../compare-ui.js"></script>
 </body>
 </html>
