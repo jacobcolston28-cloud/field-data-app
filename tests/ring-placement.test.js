@@ -24,17 +24,17 @@ function base(extra) {
 test('app version is 0.1.11-draft and lookup table has 105 DRAFT rows', () => {
   assert.strictEqual(C.APP_VERSION, '0.1.11-draft');
   assert.strictEqual(R.status, 'DRAFT');
-  assert.strictEqual(R.rows.length, 105);
+  assert.strictEqual(R.rows.length, 120);
 });
 
 test('lookup uses corrected table values, including the lower C09 rail current', () => {
   const c01 = R.mapCase(base());
   assert.strictEqual(c01.status, 'solved');
   assert.strictEqual(c01.row.meter_20k_V, 0.471);
-  assert.strictEqual(c01.row.Vbody_p5_V, 0.327);
+  assert.strictEqual(c01.row.Vbody_p5_V, 0.3144);
   assert.strictEqual(c01.row.Vperson_incl_contact_p5_V, 0.4702);
   const rail = R.mapCase(base({ pool: 'P', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
-  assert.strictEqual(rail.row.mA_p5, 0.777);
+  assert.strictEqual(rail.row.mA_p5, 0.7343);
   assert.ok(rail.row.mA_p5 < 1.137);
   assert.strictEqual(rail.status, 'estimate');
   assert.strictEqual(rail.label, 'estimate');
@@ -119,7 +119,7 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.match(sw, /fd-shell-0\.1\.11-draft-b3/);
+  assert.match(sw, /fd-shell-0\.1\.11-draft-b4/);
 });
 
 test('r1 table labels C08 floating rail solved and C15 Meets', () => {
@@ -128,7 +128,7 @@ test('r1 table labels C08 floating rail solved and C15 Meets', () => {
   assert.strictEqual(rail.row.estimate_flag, 'S');
   assert.strictEqual(rail.label, 'solved');
   assert.match(rail.row.basis, /finest local mesh solve/);
-  assert.strictEqual(rail.row.mA_p5, 0.5401);
+  assert.strictEqual(rail.row.mA_p5, 0.4986);
   const c15 = R.rows.filter(r => r.case === 'C15');
   assert.strictEqual(c15.length, 4);
   c15.forEach(r => assert.strictEqual(r.nec_2023, 'Meets NEC 2023 680.26(B)(2)(a) paved-perimeter method (bonded grid/mesh)'));
@@ -157,8 +157,8 @@ test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () =
   assert.strictEqual(c07.row.meter_20k_V, 1.9345);
   const c14 = R.mapCase(base({ fracturedRock: true, rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
   assert.strictEqual(c14.case, 'C14');
-  assert.strictEqual(c14.row.mA_p5, 0.451);
-  assert.strictEqual(c14.row.mA_p50, 0.3477);
+  assert.strictEqual(c14.row.mA_p5, 0.4162);
+  assert.strictEqual(c14.row.mA_p50, 0.3266);
   const reached = new Set();
   const pools = ['G', 'S', 'P'];
   const bonds = ['ring', 'grid3', 'wwm_bond'];
@@ -166,8 +166,8 @@ test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () =
   const seasons = ['typ', 'dry', 'wet'];
   const zones = ['GA-PIEDMONT', 'GA-BLUE-RIDGE', 'GA-COASTAL-PLAIN', 'MI-SAGINAW-VALLEY', 'CA-SACRAMENTO-VALLEY'];
   const places = ['as-modeled', 'a_deck', 'b_soil', 'c_both'];
-  const points = ['v5_point_3ft_from_water', 'shell_point_3ft_from_shell', 'floating_handrail'];
-  const paths = ['water_to_deck_hand_on_deck', 'on_deck_hand_in_water', 'in_water_hand_to_rail', 'all'];
+  const points = ['v5_point_3ft_from_water', 'shell_point_3ft_from_shell', 'floating_handrail', 'water_to_bonded_rail', 'deck_to_bonded_rail_1ft', 'deck_to_bonded_rail_1m'];
+  const paths = ['water_to_deck_hand_on_deck', 'on_deck_hand_in_water', 'in_water_hand_to_rail', 'in_water_hand_to_metal', 'on_deck_hand_on_bonded_rail', 'all'];
   for (const pool of pools) for (const bond of bonds) for (const deck of decks) for (const season of seasons) {
     for (const soilZone of zones) for (const ringPlacement of places) for (const rail of [false, true]) {
       for (const brokenRing of [false, true]) for (const fracturedRock of [false, true]) {
@@ -178,9 +178,13 @@ test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () =
       }
     }
   }
-  const revc = new Set(R.rows.map(r => [r.case, r.ring_placement, r.point, r.path].join('|')));
+  const revc = new Set(R.rows.filter(r => r.case !== 'C01_fine').map(r => [r.case, r.ring_placement, r.point, r.path].join('|')));
   revc.forEach(key => assert.ok(reached.has(key), 'missing Rev C row ' + key));
-  assert.strictEqual(revc.size, 105);
+  assert.strictEqual(revc.size, 117);
+  const deckRail = R.rows.find(r => r.case === 'C01' && r.point === 'deck_to_bonded_rail_1m');
+  assert.strictEqual(deckRail.meter_20k_V, 0.8589);
+  assert.strictEqual(deckRail.mA_p5, 0.9665);
+  assert.strictEqual(deckRail.mA_p50, 0.5978);
   const scaled = R.mapCase(base({ cust: 0.5 }));
   const once = Math.round(0.471 * ((3.12 + 0.5) / 3.12) * 10000) / 10000;
   assert.strictEqual(scaled.meter_V, once);

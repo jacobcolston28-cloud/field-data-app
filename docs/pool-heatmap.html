@@ -322,6 +322,7 @@
       <label class="opt" for="faultCase">Fault</label>
       <select id="faultCase"><option value="">None</option></select>
       <div id="faultReadout" class="hint"></div>
+      <details><summary>Coupled pool voltage</summary><div id="hypothesisTable" class="hint"></div></details>
     </fieldset>
     <fieldset id="buildEraBox"><legend>Build era (DRAFT)</legend>
       <div class="hint"><b>DRAFT.</b> Code-era lookup. Each build shows the era flag and the NEC 2023 + TIA 70-23-9 flag in full.</div>
@@ -2492,12 +2493,17 @@ function v6Panels(){
     unbonded_ladder: "Unbonded ladder",
     unbonded_light_niche: "Light niche",
     equip_pad_unbonded_pump: "Pump pad",
-    deck_edge_to_lawn_touch: "Deck edge–lawn"
+    deck_edge_to_lawn_touch: "Deck edge–lawn",
+    water_to_bonded_rail: "Water to bonded rail",
+    deck_to_bonded_rail_1ft: "Deck to bonded rail, 1 ft (0.30 m)",
+    deck_to_bonded_rail_1m: "Deck to bonded rail, 3.28 ft (1 m)"
   };
   const PATH = {
     water_to_deck_hand_on_deck: "Water to deck, hand on deck",
     on_deck_hand_in_water: "On deck, hand in water",
     in_water_hand_to_rail: "In-water hand-to-rail",
+    in_water_hand_to_metal: "In water, hand to metal",
+    on_deck_hand_on_bonded_rail: "On deck, hand on bonded rail",
     all: "All paths"
   };
   const SHUNT = { "20000": "20 kΩ", "500": "500 Ω", "300": "300 Ω", "200": "200 Ω" };
@@ -2584,7 +2590,7 @@ function v6Panels(){
     window.__lookupResult = result;
     if(result.belowNoise){
       out.innerHTML =
-        "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · flag "+row.estimate_flag+tag+"<br>"+
+        "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · "+(row.estimate_flag ? "flag "+row.estimate_flag : "handrail re-solve")+tag+"<br>"+
         "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
         "Meter reading: <b>"+result.meter_V+" V</b><br>"+
         "below solver noise (U)<br>"+
@@ -2596,18 +2602,19 @@ function v6Panels(){
       return;
     }
     out.innerHTML =
-      "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · flag "+row.estimate_flag+tag+"<br>"+
+      "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · "+(row.estimate_flag ? "flag "+row.estimate_flag : "handrail re-solve")+tag+"<br>"+
       "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
       "Meter reading on the "+(SHUNT[result.shunt]||result.shunt)+" shunt: <b>"+result.meter_V+" V</b>"+tag+"<br>"+
       "Open-circuit voltage: <b>"+result.Voc_V+" V</b>"+tag+"<br>"+
       "Contact path: <b>"+(PATH[row.path]||row.path)+"</b><br>"+
-        "Body resistance, IEC 60479-1:2018: <b>"+Math.round(result.Rbody_p5_ohm)+" Ω</b> at 5% · <b>"+Math.round(result.Rbody_p50_ohm)+" Ω</b> at 50%<br>"+
-      "Voltage across the body: <b>"+result.Vbody_p5_V+" V</b> at 5% · <b>"+result.Vbody_p50_V+" V</b> at 50%"+tag+"<br>"+
-      "Voltage across body + contact: <b>"+result.Vperson_p5_V+" V</b> at 5% · <b>"+result.Vperson_p50_V+" V</b> at 50%"+tag+"<br>"+
+        "Body resistance, IEC 60479-1:2018: <b>"+(isFinite(result.Rbody_p5_ohm) ? Math.round(result.Rbody_p5_ohm) : "not calculated")+" Ω</b> at 5% · <b>"+(isFinite(result.Rbody_p50_ohm) ? Math.round(result.Rbody_p50_ohm) : "not calculated")+" Ω</b> at 50%<br>"+
+      (result.Vbody_p5_V == null ? "" : "Voltage across the body: <b>"+result.Vbody_p5_V+" V</b> at 5% · <b>"+result.Vbody_p50_V+" V</b> at 50%"+tag+"<br>")+
+      (result.Vperson_p5_V == null ? "" : "Voltage across body + contact: <b>"+result.Vperson_p5_V+" V</b> at 5% · <b>"+result.Vperson_p50_V+" V</b> at 50%"+tag+"<br>")+
       "Modeled body current: <span class=\"ma "+maClass(result.mA_p5)+"\">"+result.mA_p5+" mA</span> at 5% ("+maWord(result.mA_p5)+") · "+
       "<span class=\"ma "+maClass(result.mA_p50)+"\">"+result.mA_p50+" mA</span> at 50% ("+maWord(result.mA_p50)+")"+tag+"<br>"+
+      (row.sens_body_581_ohm_mA_p5 ? "Body 581 ohm sensitivity: <b>"+row.sens_body_581_ohm_mA_p5+" mA</b> at 5%<br>" : "")+
       "Pool body resistance, IEC 60479-1:2018, 5% / 50%: in water, hand on deck 731 / 1,281 Ω; on deck, hand in water 881 / 1,631 Ω; in water, hand to metal 431 / 581 Ω. I_body = Voc / (R_src + R_contact + R_body). Modeled body current (mA) is separate from the measured shunt current (mA).<br>"+
-      "NEC 2023 680.26: "+row.nec_2023+"<br>"+
+      (row.nec_2023 ? "NEC 2023 680.26: "+row.nec_2023+"<br>" : "")+
       "Basis: "+data().basisText(row)+
       "<details><summary>Sources</summary><div>"+data().basisText(row)+"</div><div>"+row.description+"</div></details>";
   }

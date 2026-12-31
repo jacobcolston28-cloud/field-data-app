@@ -62,8 +62,8 @@ function ok(name) { passed++; console.log('ok  ' + name); }
     assert.strictEqual(c01.result.case, 'C01');
     assert.strictEqual(Number(c01.meter), 0.471);
     assert.match(c01.kpis, /0\.471/);
-    assert.match(c01.lookup, /0\.4471/);
-    ok('C01 card matches lookup 0.471 V / 0.4471 mA');
+    assert.match(c01.lookup, /0\.4299/);
+    ok('C01 card matches lookup 0.471 V / 0.4299 mA');
 
     for (const shunt of ['20000', '500', '300', '200']) {
       const row = await setState({ pool: 'G', bond: 'ring', deck: 'concrete', water: 'fresh', season: 'typ', soilSeason: 'normal', shunt, cust: 0 });

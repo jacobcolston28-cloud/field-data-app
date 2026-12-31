@@ -20,10 +20,10 @@ function rowOf(rows, pred) {
 
 (async () => {
   assert.strictEqual(batch2.rows.length, 86);
-  assert.strictEqual(fault.rows.length, 468);
+  assert.strictEqual(fault.rows.length, 572);
   assert.strictEqual(era.rows.length, 68);
   assert.strictEqual(tub.rows.length, 18);
-  assert.strictEqual(R.rows.length, 105);
+  assert.strictEqual(R.rows.length, 120);
   ok('lookup packs keep the checked row counts');
 
   const browser = await puppeteer.launch({
@@ -98,7 +98,7 @@ function rowOf(rows, pred) {
       ['G_ring_F1_Pump_open_no_GFCI', 'in_water_to_deck_3ft_water'],
       ['G_grid3_F1_Pump_open_no_GFCI', 'in_water_to_deck_3ft_water'],
       ['P_ring_F2_LightWater_open_no_GFCI', 'deck_edge_to_lawn_touch'],
-      ['G_ring_F1_Pump_intact_no_GFCI', 'bonded_rail'],
+      ['P_ring_F3_Heater_open_no_GFCI', 'deck_to_bonded_rail_1m'],
       ['P_grid3_F3_Heater_open_with_GFCI', 'remote_hose_bib_10ft'],
     ];
     for (const [caseId, point] of faultCases) {
@@ -124,6 +124,13 @@ function rowOf(rows, pred) {
       assert.ok(text.includes(String(src.mA_p50)), caseId + ' mA 50');
     }
     ok('five fault rows match the UI at 5% and 50%');
+    const deckFault = fault.rows.find(r => r.case === 'P_ring_F3_Heater_open_no_GFCI' && r.point === 'deck_to_bonded_rail_1m');
+    assert.strictEqual(Number(deckFault.mA_p50), 31.437);
+    const deckSteady = R.rows.find(r => r.case === 'C01' && r.point === 'deck_to_bonded_rail_1m');
+    assert.strictEqual(Number(deckSteady.mA_p5), 0.9665);
+    const ce07 = era.rows.find(r => r.case === 'CE07' && r.path === 'on_deck_hand_in_water');
+    assert.strictEqual(Number(ce07.mA_p5), 1.8583);
+    ok('spot checks: C01 deck-to-rail 0.9665 mA, CE07 1.8583 mA, fault deck-to-rail 31.437 mA');
 
     await page.evaluate(() => {
       document.getElementById('faultCase').value = 'G_ring_F1_Pump_open_no_GFCI';

@@ -12,6 +12,9 @@
     unbonded_light_niche: 'Unbonded light niche',
     equip_pad_unbonded_pump: 'Unbonded pump on the equipment pad',
     bonded_rail: 'Bonded handrail',
+    water_to_bonded_rail: 'Water to bonded rail',
+    deck_to_bonded_rail_1ft: 'Deck to bonded rail, 1 ft (0.30 m)',
+    deck_to_bonded_rail_1m: 'Deck to bonded rail, 3.28 ft (1 m)',
     deck_edge_step_1m: 'Deck edge 3.28 ft (1 m) step',
     deck_edge_to_lawn_touch: 'Deck edge to lawn touch',
     in_water_to_deck_3ft_shell: 'Water to deck, 3 ft (0.91 m) from the shell',
@@ -28,6 +31,8 @@
     in_water_hand_to_metal: 'In water, hand to metal',
     on_lawn_hand_on_pump: 'On lawn, hand on pump',
     on_lawn_hand_on_metal: 'On lawn, hand on metal',
+    on_deck_hand_on_bonded_rail: 'On deck, hand on bonded rail',
+    on_deck_hand_on_metal_rail: 'On deck, hand on metal rail',
     step_1m_deck_to_lawn: 'Step, deck to lawn',
     all: 'All paths'
   };
@@ -163,15 +168,25 @@
     window.__faultMap = buildFaultMap(row, rows);
     const touchOut = $('touchReadout');
     if (touchOut) touchOut.innerHTML = html;
+    renderHypothesis();
     return true;
+  }
+  function renderHypothesis() {
+    const box = $('hypothesisTable');
+    if (!box) return;
+    const rows = faultPack().hypothesis_rows || [];
+    box.innerHTML = '<b>Coupled pool voltage</b><br>' + rows.map(function (r) {
+      return esc(r.build) + ' · coupled pool voltage ' + esc(r.coupled_pool_voltage_V) + ' V · meter ' + esc(r.meter_20k_V) + ' V · ' + esc(r.mA_p5) + '/' + esc(r.mA_p50) + ' mA' + (r.note ? ' · ' + esc(r.note) : '');
+    }).join('<br>');
   }
   function pointBlock(row) {
     return 'Meter reading on the 20 kΩ shunt: <b>' + row.meter_20k_V + ' V</b><br>' +
       'Open-circuit voltage: <b>' + row.Voc_V + ' V</b><br>' +
       'Voltage across the body: <b>' + row.Vbody_p5_V + ' V</b> at 5% · <b>' + row.Vbody_p50_V + ' V</b> at 50%<br>' +
-      'Modeled body current: <b>' + row.mA_p5 + ' mA</b> at 5% · <b>' + row.mA_p50 + ' mA</b> at 50% · Pending review<br>' +
+      'Modeled body current: <b>' + row.mA_p5 + ' mA</b> at 5% · <b>' + row.mA_p50 + ' mA</b> at 50%<br>' +
       'IEC zone: Pending review' +
-      ((row.point === 'bonded_rail' && Number(row.meter_20k_V) === 0) ? '<br>Pending review. This 0 V bonded-rail reading is not a solved result and is not a safe reading.' : '');
+      (row.sens_body_581_25_mA_p5 ? '<br>Body 581 ohm sensitivity: <b>' + row.sens_body_581_25_mA_p5 + ' mA</b> at 5%' : '') +
+      ((row.point === 'bonded_rail' && Number(row.meter_20k_V) === 0) ? '<br>Water to bonded rail stays 0 V. This is not a safe reading.' : '');
   }
   function buildFaultMap(row, rows) {
     const probes = faultPack().probes[row.config] || null;
@@ -669,7 +684,8 @@
                 'Meter reading on the 20 kΩ shunt: <b>' + hit.meter_V + ' V</b><br>' +
                 'Open-circuit voltage: <b>' + hit.Voc_V + ' V</b><br>' +
                 'Voltage across the body: <b>' + hit.Vbody_p5_V + ' V</b> at 5% · <b>' + hit.Vbody_p50_V + ' V</b> at 50%<br>' +
-                'Modeled body current: <b>' + hit.mA_p5 + ' mA</b> at 5% · <b>' + hit.mA_p50 + ' mA</b> at 50%' + ((hit.case === 'B04' || hit.case === 'B05' || /metal|rail|ladder|niche|pump/.test(String(hit.row.point || ''))) ? ' · Pending review' : '') + '<br>' +
+                'Modeled body current: <b>' + hit.mA_p5 + ' mA</b> at 5% · <b>' + hit.mA_p50 + ' mA</b> at 50%' + ((/ladder|niche|pump/.test(String(hit.row.point || ''))) ? ' · Pending review' : '') + '<br>' +
+                (hit.row.sens_body_581_ohm_mA_p5 ? 'Body 581 ohm sensitivity: <b>' + hit.row.sens_body_581_ohm_mA_p5 + ' mA</b> at 5%<br>' : '') +
                 ((hit.row.point === 'unbonded_light_niche' && Number(hit.meter_V) === 0) ? 'Pending review. This 0 V light-niche reading is not a safe reading.<br>' : '') +
                 'NEC 2023 680.26: ' + esc(hit.row.nec_2023) + '<br>' +
                 'Basis: ' + esc(hit.row.basis) + (hit.row.note ? '<br>' + esc(hit.row.note) : '');
@@ -710,6 +726,7 @@
       });
     });
     renderHotTub();
+    renderHypothesis();
     window.__renderTouchLookup();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
