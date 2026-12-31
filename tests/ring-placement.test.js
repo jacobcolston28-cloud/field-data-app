@@ -21,8 +21,8 @@ function base(extra) {
   }, extra || {});
 }
 
-test('app version is 0.1.9-draft and lookup table has 105 DRAFT rows', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.9-draft');
+test('app version is 0.1.10-draft and lookup table has 105 DRAFT rows', () => {
+  assert.strictEqual(C.APP_VERSION, '0.1.10-draft');
   assert.strictEqual(R.status, 'DRAFT');
   assert.strictEqual(R.rows.length, 105);
 });
@@ -43,8 +43,9 @@ test('lookup uses corrected table values, including the lower C09 rail current',
 test('estimate and scaled labels follow table basis and NEV amplitude only', () => {
   const solved = R.mapCase(base());
   assert.strictEqual(solved.status, 'solved');
-  assert.strictEqual(solved.label, 'solved');
+  assert.strictEqual(solved.label, 'Richardson headline');
   assert.strictEqual(solved.row.estimate_flag, 'R');
+  assert.strictEqual(R.basisText(solved.row), 'Richardson headline');
   const nev = R.mapCase(base({ cust: 0.5 }));
   assert.strictEqual(nev.status, 'scaled');
   assert.strictEqual(nev.label, 'scaled');
@@ -87,6 +88,8 @@ test('cycling controls yields a matching table row, an estimate, a scaled value,
       assert.strictEqual(result.row.meter_20k_V, hit.meter_20k_V);
       assert.strictEqual(result.meter_V, hit.meter_20k_V);
       if (hit.estimate_flag === 'E') assert.strictEqual(result.label, 'estimate');
+      else if (hit.estimate_flag === 'U') assert.ok(/below mesh noise/.test(result.label));
+      else if (hit.estimate_flag === 'R') assert.ok(/Richardson headline/.test(result.label));
       else assert.ok(result.label === 'solved' || result.label === 'scaled');
     }
   }
@@ -114,7 +117,7 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.match(sw, /fd-shell-0\.1\.9-draft-b2/);
+  assert.match(sw, /fd-shell-0\.1\.10-draft-b1/);
 });
 
 test('r1 table labels C08 floating rail solved and C15 Meets', () => {
@@ -127,9 +130,39 @@ test('r1 table labels C08 floating rail solved and C15 Meets', () => {
   const c15 = R.rows.filter(r => r.case === 'C15');
   assert.strictEqual(c15.length, 4);
   c15.forEach(r => assert.strictEqual(r.nec_2023, 'Meets NEC 2023 680.26(B)(2)(a) paved-perimeter method (bonded grid/mesh)'));
-  const mapped = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer' }));
+  const mapped = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer', soilClay: 2.5, soilRock: 25 }));
   assert.strictEqual(mapped.case, 'C15');
   assert.match(mapped.row.nec_2023, /^Meets NEC 2023 680\.26/);
+});
+
+test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () => {
+  const blank = R.mapCase(base({ soilZone: '' }));
+  assert.strictEqual(blank.status, 'not_solved');
+  const wet = R.mapCase(base({ soilSeason: 'wet' }));
+  assert.strictEqual(wet.case, 'C11');
+  assert.strictEqual(wet.row.meter_20k_V, 0.4046);
+  const c15ok = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer', soilClay: 2.5, soilRock: 25 }));
+  assert.strictEqual(c15ok.case, 'C15');
+  const c15bad = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer', soilClay: 1, soilRock: 25 }));
+  assert.strictEqual(c15bad.status, 'not_solved');
+  assert.strictEqual(c15bad.note, 'needs a new solve');
+  const railGrid = R.mapCase(base({ bond: 'grid3', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
+  assert.strictEqual(railGrid.status, 'not_solved');
+  const c07 = R.mapCase(base({ pool: 'P', brokenRing: true }));
+  assert.strictEqual(c07.case, 'C07');
+  assert.strictEqual(c07.row.meter_20k_V, 1.9345);
+  const c14 = R.mapCase(base({ soilVariant: '5-layer', soilClay: 2.5, soilRock: 25, rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
+  assert.strictEqual(c14.case, 'C14');
+  assert.strictEqual(c14.row.mA_p5, 0.451);
+  assert.strictEqual(c14.row.mA_p50, 0.3477);
+  const scaled = R.mapCase(base({ cust: 0.5 }));
+  const once = Math.round(0.471 * ((3.12 + 0.5) / 3.12) * 10000) / 10000;
+  assert.strictEqual(scaled.meter_V, once);
+  const c06 = R.mapCase(base({ bond: 'wwm_bond' }));
+  assert.strictEqual(c06.case, 'C06');
+  assert.strictEqual(c06.meter_V, 0);
+  assert.strictEqual(c06.belowNoise, true);
+  assert.strictEqual(c06.mA_p5, null);
 });
 
 if (!process.exitCode) console.log('\n' + passed + ' tests passed');
