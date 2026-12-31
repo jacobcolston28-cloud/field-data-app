@@ -182,7 +182,8 @@
         <label class="opt"><input type="radio" name="v4mit" data-v4="mit" value="M4_FourGroundRods">4 × 8 ft (2.44 m) driven ground rods tied to pool bond</label>
         <label class="opt"><input type="radio" name="v4mit" data-v4="mit" value="M7_UnbondedRail">#8 ring + unbonded stainless handrail</label>
       </fieldset>
-      <fieldset id="ctl18"><legend>Section 18 · 120 V Fault</legend>
+      <fieldset id="ctl18"><legend>Section 18 · 120 V Fault · Illustrative</legend>
+        <p class="hint">120 V fault: an open equipment grounding conductor sends the fault current through earth; without a GFCI it can persist. A bonded 3 ft (0.91 m) grid lowers touch voltage inside the grid, but the deck-edge-to-lawn boundary, the pump pad and hose bibs or fences on the house ground can still carry hazardous voltage. A Class A GFCI does not clear steady utility NEV. Measure deck edge–lawn and pump pad–lawn as well as water–deck. Pump fault with open EGC: 1.48–3.50 A, pool rise 115.8–118.3 V, sustained without GFCI. A 30 Ω light fault into water remains sustained without a GFCI, even with an intact EGC.</p>
         <label class="opt"><input type="radio" name="v4s18" data-v4="s18mode" value="recep" checked>Poolside receptacle earth fault</label>
         <label class="opt"><input type="radio" name="v4s18" data-v4="s18mode" value="niche">Underwater wet-niche fault</label>
         <label class="opt"><input type="radio" name="v4s18" data-v4="s18mode" value="egc">Line-to-EGC touch transfer</label>
@@ -310,13 +311,14 @@
       <label class="opt" style="margin-top:4px"><input type="checkbox" id="rail">Unbonded Handrail / Ladder Touch Fault</label>
       <label class="opt"><input type="checkbox" id="brokenRing">Broken #8 ring (polymer)</label>
       <label class="opt"><input type="checkbox" id="fracturedRock">GA Piedmont fractured rock</label>
+      <details class="hint"><summary>Fractured-rock soil note</summary>Georgia Piedmont model soil: 0–2.5 ft (0–0.76 m) clay 5,906 Ω·ft (1,800 Ω·m); 2.5–10 ft (0.76–3.05 m) saprolite 3,937 Ω·ft (1,200 Ω·m); below 10 ft (3.05 m) rock 13,123 Ω·ft (4,000 Ω·m). Fractured-rock option: deeper layers split at 20 ft (6.10 m). Published Piedmont borehole ranges: unfractured rock 3,281–13,123 Ω·ft (1,000–4,000 Ω·m); water-bearing fractured rock 328–1,640 Ω·ft (100–500 Ω·m). These are model and screening values; field Wenner readings govern. Low readings at wide spacing can come from buried metal, wet soil or fractured rock.</details>
       <label class="opt"><input type="checkbox" id="missingWaterBond">Missing water bond (Batch 2)</label>
       <label class="opt"><input type="checkbox" id="partialRing">Partial #8 ring (Batch 2)</label>
       <label class="opt"><input type="checkbox" id="partialFine">Partial ring finer-mesh check (B13_fine)</label>
       <label class="opt"><input type="checkbox" id="unbondedMetal">Unbonded rail, ladder, light niche and pump (Batch 2)</label>
     </fieldset>
     <fieldset id="faultBox"><legend>Fault (DRAFT)</legend>
-      <div class="hint"><b>DRAFT.</b> 120 V fault lookup. GA Piedmont 3-layer normal soil. The fault file has no separate 4-layer or 5-layer fault cases.</div>
+      <div class="hint"><b>DRAFT.</b> 120 V fault lookup. GA Piedmont 3-layer normal soil. The fault file has no separate 4-layer or 5-layer fault cases. 120 V fault: an open equipment grounding conductor sends the fault current through earth; without a GFCI it can persist. A bonded 3 ft (0.91 m) grid lowers touch voltage inside the grid, but the deck-edge-to-lawn boundary, the pump pad and hose bibs or fences on the house ground can still carry hazardous voltage. A Class A GFCI does not clear steady utility NEV. Measure deck edge–lawn and pump pad–lawn as well as water–deck. Pump fault with open EGC: 1.48–3.50 A, pool rise 115.8–118.3 V, sustained without GFCI. A 30 Ω light fault into water remains sustained without a GFCI, even with an intact EGC.</div>
       <label class="opt" for="faultCase">Fault</label>
       <select id="faultCase"><option value="">None</option></select>
       <div id="faultReadout" class="hint"></div>
@@ -337,7 +339,7 @@
         <select id="ringPlacement">
           <option value="as-modeled" selected>As modeled</option>
           <option value="a_deck">Cast in deck</option>
-          <option value="b_soil">Below grade in soil (modeled 13 in (330 mm) below finished grade; NEC 680.26(B)(1)(b) 4-6 in below subgrade (VERIFY))</option>
+          <option value="b_soil">Below grade in soil (modeled 13 in (330 mm) below finished grade). 2008–2020 NEC 680.26(B)(2)(b): 4–6 in (102–152 mm) below subgrade; NEC 2023 + TIA 70-23-9: 4–6 in (102–152 mm) below finished grade, unpaved areas only (NEC: VERIFY in NFPA LiNK)</option>
           <option value="c_both">Both rings tied</option>
         </select>
       </div>
@@ -380,8 +382,8 @@
         <select id="season">
           <option value="typ" selected>Dry Baseline: 5,906 / 3,937 / 13,123 &Omega;&middot;ft (1,800 / 1,200 / 4,000 &Omega;&middot;m)</option>
           <option value="low">Low / Moist Piedmont: 1,200 / 656 / 1,312 &Omega;&middot;ft (366 / 200 / 400 &Omega;&middot;m)</option>
-          <option value="dry">Severe Dry Fall (1.80&times; top clay): 10,630 / 3,937 / 13,123 &Omega;&middot;ft</option>
-          <option value="wet">Wet Winter (0.70&times; top clay): 4,134 / 3,937 / 13,123 &Omega;&middot;ft</option>
+          <option value="dry">Severe Dry Fall (1.80&times; top clay): 10,630 / 3,937 / 13,123 &Omega;&middot;ft (3,240 / 1,200 / 4,000 &Omega;&middot;m)</option>
+          <option value="wet">Wet Winter (0.70&times; top clay): 4,134 / 3,937 / 13,123 &Omega;&middot;ft (1,260 / 1,200 / 4,000 &Omega;&middot;m)</option>
         </select>
       </div>
       <div class="sl"><div class="lab"><span>Neighbor ground rod distance</span><b id="nbv">28 ft (8.5 m)</b></div>
@@ -981,17 +983,17 @@ function updateReadouts(Rr){
     $("kpis").innerHTML=h;
   } else if(L.belowNoise){
     h+=kpi("Meter reading", fmt(L.meter_V,3)+" V", "below solver noise (U)<br>"+L.case);
-    h+=kpi("Shock current", "below solver noise (U)", "No mA value for this full-slab mesh row");
+    h+=kpi("Modeled body current", "below solver noise (U)", "No mA value for this full-slab mesh row");
     $("kpis").innerHTML=h;
   } else {
     const gov=L.meter_V;
     const cls = gov<=0.5?"ok":gov<=1.0?"warn":"bad";
-    const st = gov<=0.5?"MEETS \u2264 0.5 V":gov<=1.0?"MEETS 1.0 V practical goal":"EXCEEDS 1.0 V";
+    const st = gov<=0.5?"MEETS \u2264 0.5 V":gov<=1.0?"MEETS 1 V homeowner goal":"Above 1 V homeowner goal";
     h+=kpi("Lookup case", L.case, (L.label||"")+"<br>flag "+L.row.estimate_flag);
     h+=kpi("Meter reading, selected shunt", fmt(L.meter_V,4)+" V", "20 k\u03A9 "+fmt(L.row.meter_20k_V*(L.scale||1),4)+" V<br>500 \u03A9 "+fmt(L.row.meter_500ohm_V*(L.scale||1),4)+" V<br>300 \u03A9 "+fmt(L.row.meter_300ohm_V*(L.scale||1),4)+" V<br>200 \u03A9 "+fmt(L.row.meter_200ohm_V*(L.scale||1),4)+" V");
     h+=kpi("Open-circuit voltage", fmt(L.Voc_V,4)+" V", "Same lookup row as the readout panel");
     h+=kpi("Body current", fmt(L.mA_p5,4)+" mA", "5% "+fmt(L.mA_p5,4)+" mA<br>50% "+fmt(L.mA_p50,4)+" mA");
-    h+=kpi("Practical Target Status", st, "Governing lookup meter "+fmt(gov,4)+" V<br>Limits: \u2264 0.5 V / \u2264 1.0 V", cls);
+    h+=kpi("Target status", st, "Governing lookup meter "+fmt(gov,4)+" V<br>Pool target: \u22640.5 V on Pos 7 (20 k\u03a9). Homeowner goal: \u22641 V. Both are targets, not pass/fail limits.", cls);
     $("kpis").innerHTML=h;
     $("kpis").setAttribute("data-meter", String(L.meter_V));
     $("kpis").setAttribute("data-case", L.case);
@@ -2480,13 +2482,17 @@ function v6Panels(){
   const PLACE = {
     "as-modeled":"As modeled",
     "a_deck":"Cast in deck",
-    "b_soil":"Below grade in soil (modeled 13 in (330 mm) below finished grade; NEC 680.26(B)(1)(b) 4-6 in below subgrade (VERIFY))",
+    "b_soil":"Below grade in soil (modeled 13 in (330 mm) below finished grade). 2008–2020 NEC 680.26(B)(2)(b): 4–6 in (102–152 mm) below subgrade; NEC 2023 + TIA 70-23-9: 4–6 in (102–152 mm) below finished grade, unpaved areas only (NEC: VERIFY in NFPA LiNK)",
     "c_both":"Both rings tied"
   };
   const POINT = {
     v5_point_3ft_from_water: "v5 point, 3 ft (0.91 m) from water",
     shell_point_3ft_from_shell: "3 ft (0.91 m) from the shell",
-    floating_handrail: "Floating handrail"
+    floating_handrail: "Floating handrail",
+    unbonded_ladder: "Unbonded ladder",
+    unbonded_light_niche: "Light niche",
+    equip_pad_unbonded_pump: "Pump pad",
+    deck_edge_to_lawn_touch: "Deck edge–lawn"
   };
   const PATH = {
     water_to_deck_hand_on_deck: "Water to deck, hand on deck",
@@ -2582,6 +2588,8 @@ function v6Panels(){
         "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
         "Meter reading: <b>"+result.meter_V+" V</b><br>"+
         "below solver noise (U)<br>"+
+        "Body resistance: below solver noise<br>"+
+        "Contact resistance: below solver noise<br>"+
         "Contact path: <b>"+(PATH[row.path]||row.path)+"</b><br>"+
         "NEC 2023 680.26: "+row.nec_2023+"<br>"+
         "Basis: "+data().basisText(row);
@@ -2593,11 +2601,12 @@ function v6Panels(){
       "Meter reading on the "+(SHUNT[result.shunt]||result.shunt)+" shunt: <b>"+result.meter_V+" V</b>"+tag+"<br>"+
       "Open-circuit voltage: <b>"+result.Voc_V+" V</b>"+tag+"<br>"+
       "Contact path: <b>"+(PATH[row.path]||row.path)+"</b><br>"+
-      "Body resistance: <b>"+result.Rbody_p5_ohm+" Ω</b> at 5% · <b>"+result.Rbody_p50_ohm+" Ω</b> at 50%<br>"+
+        "Body resistance, IEC 60479-1:2018: <b>"+Math.round(result.Rbody_p5_ohm)+" Ω</b> at 5% · <b>"+Math.round(result.Rbody_p50_ohm)+" Ω</b> at 50%<br>"+
       "Voltage across the body: <b>"+result.Vbody_p5_V+" V</b> at 5% · <b>"+result.Vbody_p50_V+" V</b> at 50%"+tag+"<br>"+
       "Voltage across body + contact: <b>"+result.Vperson_p5_V+" V</b> at 5% · <b>"+result.Vperson_p50_V+" V</b> at 50%"+tag+"<br>"+
-      "Shock current: <span class=\"ma "+maClass(result.mA_p5)+"\">"+result.mA_p5+" mA</span> at 5% ("+maWord(result.mA_p5)+") · "+
+      "Modeled body current: <span class=\"ma "+maClass(result.mA_p5)+"\">"+result.mA_p5+" mA</span> at 5% ("+maWord(result.mA_p5)+") · "+
       "<span class=\"ma "+maClass(result.mA_p50)+"\">"+result.mA_p50+" mA</span> at 50% ("+maWord(result.mA_p50)+")"+tag+"<br>"+
+      "Pool body resistance, IEC 60479-1:2018, 5% / 50%: in water, hand on deck 731 / 1,281 Ω; on deck, hand in water 881 / 1,631 Ω; in water, hand to metal 431 / 581 Ω. I_body = Voc / (R_src + R_contact + R_body). Modeled body current (mA) is separate from the measured shunt current (mA).<br>"+
       "NEC 2023 680.26: "+row.nec_2023+"<br>"+
       "Basis: "+data().basisText(row)+
       "<details><summary>Sources</summary><div>"+data().basisText(row)+"</div><div>"+row.description+"</div></details>";

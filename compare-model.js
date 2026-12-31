@@ -35,7 +35,7 @@
     const p = num(predicted);
     const m = num(measured);
     if (p == null || m == null) return null;
-    if (p === 0) return m === 0 ? 0 : null;
+    if (p === 0) return null;
     return (m - p) / p * 100;
   }
 
@@ -43,7 +43,7 @@
     const p = num(predicted);
     const m = num(measured);
     if (p == null || m == null) return '';
-    if (p === 0 && m === 0) return 'green';
+    if (p === 0 && m === 0) return 'n/a';
     if (p === 0 || m === 0) return 'red';
     if ((p > 0 && m < 0) || (p < 0 && m > 0)) return 'red';
     const ratio = Math.abs(m) / Math.abs(p);

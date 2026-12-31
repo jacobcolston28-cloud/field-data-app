@@ -31,7 +31,7 @@ function rowOf(rows, pred) {
 
   assert.ok(Math.abs(Compare.pctDiff(1, 1.2) - 20) < 1e-9);
   assert.ok(Math.abs(Compare.pctDiff(2, 1) - (-50)) < 1e-9);
-  assert.strictEqual(Compare.pctDiff(0, 0), 0);
+  assert.strictEqual(Compare.pctDiff(0, 0), null);
   assert.strictEqual(Compare.flagFor(1, 1.25), 'green');
   assert.strictEqual(Compare.flagFor(1, 0.75), 'green');
   assert.strictEqual(Compare.flagFor(1, 1.4), 'amber');
@@ -39,7 +39,7 @@ function rowOf(rows, pred) {
   assert.strictEqual(Compare.flagFor(1, 1.51), 'red');
   assert.strictEqual(Compare.flagFor(1, -1), 'red');
   assert.strictEqual(Compare.flagFor(1, 10), 'red');
-  assert.strictEqual(Compare.flagFor(0, 0), 'green');
+  assert.strictEqual(Compare.flagFor(0, 0), 'n/a');
   assert.strictEqual(Compare.flagFor(0, 0.2), 'red');
   ok('percent difference and green amber red flag thresholds');
 

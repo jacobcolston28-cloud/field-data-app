@@ -195,7 +195,8 @@
     sheet.innerHTML = html;
     const counts = C.summarize(flags);
     if ($('compareSummary')) {
-      $('compareSummary').textContent = 'Within 25% (green): ' + counts.green + ' · 25–50% (amber): ' + counts.amber + ' · over 50% or sign/order miss (red): ' + counts.red;
+      const na = flags.filter(function (f) { return f === 'n/a'; }).length;
+      $('compareSummary').textContent = 'Within 25% (green): ' + counts.green + ' · 25–50% (amber): ' + counts.amber + ' · over 50% or sign/order miss (red): ' + counts.red + ' · n/a: ' + na;
     }
     window.__compareCsv = C.toCsv(csvRows);
     window.__compareModel = model;

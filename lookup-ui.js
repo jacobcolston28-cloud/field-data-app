@@ -169,8 +169,9 @@
     return 'Meter reading on the 20 kΩ shunt: <b>' + row.meter_20k_V + ' V</b><br>' +
       'Open-circuit voltage: <b>' + row.Voc_V + ' V</b><br>' +
       'Voltage across the body: <b>' + row.Vbody_p5_V + ' V</b> at 5% · <b>' + row.Vbody_p50_V + ' V</b> at 50%<br>' +
-      'Shock current: <b>' + row.mA_p5 + ' mA</b> at 5% · <b>' + row.mA_p50 + ' mA</b> at 50%<br>' +
-      'IEC zone: ' + esc(row.iec_zone_p5) + ' at 5% · ' + esc(row.iec_zone_p50) + ' at 50%';
+      'Modeled body current: <b>' + row.mA_p5 + ' mA</b> at 5% · <b>' + row.mA_p50 + ' mA</b> at 50% · Pending review<br>' +
+      'IEC zone: Pending review' +
+      ((row.point === 'bonded_rail' && Number(row.meter_20k_V) === 0) ? '<br>Pending review. This 0 V bonded-rail reading is not a solved result and is not a safe reading.' : '');
   }
   function buildFaultMap(row, rows) {
     const probes = faultPack().probes[row.config] || null;
@@ -312,7 +313,7 @@
       html += 'Meter reading on the 20 kΩ shunt: <b>' + row.meter_20k_V + ' V</b><br>' +
         'Open-circuit voltage: <b>' + row.Voc_V + ' V</b><br>' +
         'Voltage across the body: <b>' + row.Vbody_p5_V + ' V</b> at 5% · <b>' + row.Vbody_p50_V + ' V</b> at 50%<br>' +
-        'Shock current: <b>' + row.mA_p5 + ' mA</b> at 5% · <b>' + row.mA_p50 + ' mA</b> at 50%<br>';
+        'Modeled body current: <b>' + row.mA_p5 + ' mA</b> at 5% · <b>' + row.mA_p50 + ' mA</b> at 50%<br>';
     }
     html += '<div class="flagfull" title="' + esc(row.era_flag) + '"><b>Era flag:</b> ' + esc(row.era_flag) + '</div>' +
       '<div class="flagfull" title="' + esc(row.nec_2023) + '"><b>NEC 2023 + TIA 70-23-9:</b> ' + esc(row.nec_2023) + '</div>' +
@@ -389,7 +390,7 @@
       'Meter reading on the 20 kΩ shunt: <b>' + row.V_meter_20k_RMS_V + ' V</b><br>' +
       'Open-circuit voltage: <b>' + row.V_oc_RMS_V + ' V</b><br>' +
       'Voltage across the body: <b>' + row.V_body_5pct_RMS_V + ' V</b> at 5% · <b>' + row.V_body_50pct_RMS_V + ' V</b> at 50%<br>' +
-      'Shock current: <b>' + row.I_body_5pct_mA + ' mA</b> at 5% · <b>' + row.I_body_50pct_mA + ' mA</b> at 50%<br>' +
+      'Modeled body current: <b>' + row.I_body_5pct_mA + ' mA</b> at 5% · <b>' + row.I_body_50pct_mA + ' mA</b> at 50% · Pending review<br>' +
       'Flag: DRAFT · ' + esc(row.pedigree) + '<br>' +
       'NEC: VERIFY in NFPA LiNK. ' + esc(tubPack().nec || '');
     window.__hotTubResult = row;
@@ -668,7 +669,8 @@
                 'Meter reading on the 20 kΩ shunt: <b>' + hit.meter_V + ' V</b><br>' +
                 'Open-circuit voltage: <b>' + hit.Voc_V + ' V</b><br>' +
                 'Voltage across the body: <b>' + hit.Vbody_p5_V + ' V</b> at 5% · <b>' + hit.Vbody_p50_V + ' V</b> at 50%<br>' +
-                'Shock current: <b>' + hit.mA_p5 + ' mA</b> at 5% · <b>' + hit.mA_p50 + ' mA</b> at 50%<br>' +
+                'Modeled body current: <b>' + hit.mA_p5 + ' mA</b> at 5% · <b>' + hit.mA_p50 + ' mA</b> at 50%' + ((hit.case === 'B04' || hit.case === 'B05' || /metal|rail|ladder|niche|pump/.test(String(hit.row.point || ''))) ? ' · Pending review' : '') + '<br>' +
+                ((hit.row.point === 'unbonded_light_niche' && Number(hit.meter_V) === 0) ? 'Pending review. This 0 V light-niche reading is not a safe reading.<br>' : '') +
                 'NEC 2023 680.26: ' + esc(hit.row.nec_2023) + '<br>' +
                 'Basis: ' + esc(hit.row.basis) + (hit.row.note ? '<br>' + esc(hit.row.note) : '');
             }
