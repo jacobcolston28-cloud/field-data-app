@@ -95,9 +95,10 @@ function ok(name) { passed++; console.log('ok  ' + name); }
     ok('C06 shows 0 V and below solver noise');
 
     const fiber = await setState({ pool: 'F', bond: 'ring', deck: 'concrete', water: 'fresh', season: 'typ', soilSeason: 'normal', shunt: '20000', cust: 0 });
-    assert.match(fiber.kpis, /Not solved for this combination/);
-    assert.match(fiber.lookup, /Not solved for this combination/);
-    ok('fiberglass shows not solved');
+    assert.match(fiber.kpis + fiber.lookup, /Not solved for these exact conditions - showing reference case/);
+    assert.match(fiber.lookup, /reference, not a result/);
+    assert.strictEqual(fiber.result.case, 'C03');
+    ok('fiberglass shows the polymer concrete reference case');
 
     const wet = await setState({ pool: 'G', bond: 'ring', deck: 'concrete', water: 'fresh', season: 'typ', soilSeason: 'wet', shunt: '20000', cust: 0, state: 'GA' });
     assert.strictEqual(wet.result.case, 'C11');
@@ -106,15 +107,16 @@ function ok(name) { passed++; console.log('ok  ' + name); }
 
     const al = await setState({ pool: 'G', bond: 'ring', deck: 'concrete', water: 'fresh', season: 'typ', soilSeason: 'normal', shunt: '20000', cust: 0, state: 'AL' });
     assert.strictEqual(al.zone, '');
-    assert.match(al.lookup, /Not solved for this combination/);
-    ok('Alabama blank zone shows not solved');
+    assert.match(al.lookup, /Not solved for these exact conditions - showing reference case/);
+    assert.ok(al.result && al.result.row);
+    ok('Alabama blank zone shows a reference case');
 
     const fiberMap = await setState({ pool: 'F', bond: 'ring', deck: 'concrete', water: 'fresh', season: 'typ', soilSeason: 'normal', shunt: '20000', cust: 0, state: 'GA' });
     const fiberCanvas = await page.evaluate(() => ({ top: window.__topMap, lines: window.__sectionLines, probe: document.getElementById('probe').textContent }));
-    assert.strictEqual(fiberCanvas.top.solved, false);
-    assert.ok((fiberCanvas.lines || []).some(s => /Not solved for this combination/.test(s)));
+    assert.strictEqual(fiberCanvas.top.solved, true);
+    assert.strictEqual(fiberCanvas.top.reference, true);
     assert.ok(!/NaN/.test(JSON.stringify(fiberCanvas)));
-    ok('unsolved canvases show not solved and no NaN');
+    ok('fiberglass canvas shows the reference case and no NaN');
 
     const c06map = await setState({ pool: 'G', bond: 'wwm_bond', deck: 'concrete', water: 'fresh', season: 'typ', soilSeason: 'normal', shunt: '20000', cust: 0 });
     const c06canvas = await page.evaluate(() => ({ top: window.__topMap, lines: window.__sectionLines, section: window.__sectionTouch }));

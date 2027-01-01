@@ -7,7 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const APP_VERSION = '0.1.11-draft';
+  const APP_VERSION = '0.1.12-draft';
   const SCHEMA_VERSION = 1;
   const CALC_VERSION = 'calc-0.1.5-draft';
   const FIELD_GUIDE_PDF = 'docs/Pool_Shock_Site_Field_Testing_Guide.pdf';
@@ -1387,7 +1387,7 @@
     const sc = rho !== null && isFinite(rho) ? soilClassFor(rho) : { id: 'S1', soil: 'DryBase', season: 'typ' };
     if (sel.season === 'wet') { sc.soil = 'LowMoist'; sc.season = 'wet'; }
     else if (sel.season === 'dry') { sc.soil = 'DryBase'; sc.season = 'dry'; }
-    else if (sel.season === 'normal' && view && view.zone_id === 'GA-PIEDMONT') { sc.soil = 'DryBase'; sc.season = 'typ'; }
+    else { sc.soil = 'DryBase'; sc.season = 'typ'; }
     return {
       source: 'library',
       soil_ohm_ft: rho,

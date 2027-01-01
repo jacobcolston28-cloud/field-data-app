@@ -21,8 +21,8 @@ function base(extra) {
   }, extra || {});
 }
 
-test('app version is 0.1.11-draft and lookup table has 105 DRAFT rows', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.11-draft');
+test('app version is 0.1.12-draft and lookup table has 105 DRAFT rows', () => {
+  assert.strictEqual(C.APP_VERSION, '0.1.12-draft');
   assert.strictEqual(R.status, 'DRAFT');
   assert.strictEqual(R.rows.length, 120);
 });
@@ -78,16 +78,25 @@ test('cycling controls yields a matching table row, an estimate, a scaled value,
       const result = R.mapCase(base({ pool, bond, deck, water, scn, season }));
       checked++;
       if (result.status === 'not_solved') {
-        assert.strictEqual(result.message, 'Not solved for this combination');
+        assert.fail('bare Not solved for ' + [pool, bond, deck, water, scn, season].join('/'));
+      }
+      if (pool === 'S' && result.status === 'steel_revision') {
+        assert.notStrictEqual(result.case, 'C02');
+        assert.match(result.note, /No valid steel-wall result yet/);
         continue;
       }
-      assert.ok(result.status === 'solved' || result.status === 'estimate' || result.status === 'scaled' || result.status === 'estimate_scaled' || result.status === 'bounding');
+      assert.ok(result.status === 'solved' || result.status === 'estimate' || result.status === 'scaled' || result.status === 'estimate_scaled' || result.status === 'bounding' || result.status === 'reference');
+      if (result.status === 'reference') {
+        assert.match(result.message, /Not solved for these exact conditions - showing reference case/);
+        assert.match(result.note, /reference, not a result/);
+      }
       assert.ok(result.row);
       const table = R.rows.concat(R.batchRows());
       const hit = table.find(r => r.case === result.row.case && r.ring_placement === result.row.ring_placement && r.point === result.row.point && r.path === result.row.path);
       assert.ok(hit, 'readout row must exist in the table');
       assert.strictEqual(result.row.meter_20k_V, hit.meter_20k_V);
       assert.strictEqual(result.meter_V, hit.meter_20k_V);
+      if (result.status === 'reference') continue;
       if (hit.estimate_flag === 'E') assert.strictEqual(result.label, 'estimate');
       else if (hit.estimate_flag === 'U') assert.ok(/below mesh noise/.test(result.label));
       else if (hit.estimate_flag === 'R') assert.ok(/Richardson headline/.test(result.label));
@@ -111,7 +120,8 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /id="ringPlacement"/);
   assert.match(heat, /id="touchShunt"/);
   assert.match(heat, /Voltage across body \+ contact/);
-  assert.match(heat, /Not solved for this combination/);
+  assert.match(heat, /Not solved for these exact conditions - showing reference case/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'ring-placement.js'), 'utf8'), /Not solved for these exact conditions - showing reference case/);
   assert.match(heat, /result\.label/);
   assert.match(heat, /labeled estimate/);
   assert.match(heat, /S = solved, R = Richardson-extrapolated, E = estimate, U = below mesh noise/);
@@ -119,7 +129,7 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.match(sw, /fd-shell-0\.1\.11-draft-b6/);
+  assert.match(sw, /fd-shell-0\.1\.12-draft-b5/);
 });
 
 test('r1 table labels C08 floating rail solved and C15 Meets', () => {
@@ -139,19 +149,21 @@ test('r1 table labels C08 floating rail solved and C15 Meets', () => {
 
 test('audit gates: blank zone, C15 clay/rock, rail plus grid, C07 and C14', () => {
   const blank = R.mapCase(base({ soilZone: '' }));
-  assert.strictEqual(blank.status, 'not_solved');
+  assert.strictEqual(blank.status, 'reference');
+  assert.ok(blank.row);
   const wet = R.mapCase(base({ soilSeason: 'wet' }));
   assert.strictEqual(wet.case, 'C11');
   assert.strictEqual(wet.row.meter_20k_V, 0.4046);
   const c15ok = R.mapCase(base({ bond: 'grid3', fracturedRock: true, soilClay: 1, soilRock: 40 }));
   assert.strictEqual(c15ok.case, 'C15');
   const c15bad = R.mapCase(base({ bond: 'grid3', soilVariant: '5-layer', soilClay: 1, soilRock: 25 }));
-  assert.strictEqual(c15bad.status, 'not_solved');
-  assert.strictEqual(c15bad.note, 'needs a new solve');
+  assert.strictEqual(c15bad.status, 'reference');
+  assert.ok(c15bad.row);
   const hidden3 = R.mapCase(base({ bond: 'grid3', soilVariant: '3-layer', soilClay: 1, soilRock: 40 }));
   assert.strictEqual(hidden3.case, 'C04');
   const railGrid = R.mapCase(base({ bond: 'grid3', rail: true, touchPoint: 'floating_handrail', touchPath: 'in_water_hand_to_rail' }));
-  assert.strictEqual(railGrid.status, 'not_solved');
+  assert.strictEqual(railGrid.status, 'reference');
+  assert.ok(railGrid.row);
   const c07 = R.mapCase(base({ pool: 'P', brokenRing: true }));
   assert.strictEqual(c07.case, 'C07');
   assert.strictEqual(c07.row.meter_20k_V, 1.9345);

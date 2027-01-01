@@ -125,10 +125,26 @@
     const out = $('faultReadout');
     const caseId = sel && sel.value;
     window.__faultMap = null;
-    if (!caseId) { if (out) out.textContent = ''; return false; }
+    if (!caseId) { if (out) out.textContent = ''; setWaterDeckWarn(0); return false; }
     if (!faultAllowed()) {
-      if (out) out.innerHTML = '<b>DRAFT.</b> Not solved for this combination';
-      window.__lookupResult = { status: 'not_solved', message: 'Not solved for this combination' };
+      const rows = faultRows(caseId);
+      const row = rows[0];
+      const c = controls();
+      const diffs = [];
+      if (c.soilZone !== 'GA-PIEDMONT') diffs.push('soil zone ' + (c.soilZone || 'blank'));
+      if (c.soilVariant !== '3-layer') diffs.push('soil layers ' + c.soilVariant);
+      if (c.scn !== 'ISO') diffs.push('scenario ' + c.scn);
+      const desc = row ? row.description : caseId;
+      const message = 'Not solved for these exact conditions - showing reference case ' + desc + ' (' + caseId + ')';
+      if (out) out.innerHTML = '<div class="refban"><b>' + message + '</b><br>Differs: ' + diffs.join('; ') + '. Values are for reference, not a result.</div>';
+      window.__lookupResult = row ? {
+        status: 'reference', reference: true, case: caseId, row: row, scale: 1,
+        message: message, note: 'Differs: ' + diffs.join('; ') + '. Values are for reference, not a result.',
+        meter_V: row.meter_20k_V, Voc_V: row.Voc_V, mA_p5: row.mA_p5, mA_p50: row.mA_p50,
+        Vbody_p5_V: row.Vbody_p5_V, Vbody_p50_V: row.Vbody_p50_V
+      } : { status: 'reference', reference: true, message: message, row: { description: caseId, meter_20k_V: 0 } };
+      window.__faultMap = row ? buildFaultMap(row, rows) : null;
+      if (window.__faultMap) window.__faultMap.reference = true;
       return true;
     }
     const rows = faultRows(caseId);
@@ -218,12 +234,14 @@
       { id: 'remote_10ft', label: 'Remote soil, 10 ft (3.05 m) out', dist: 10, u: probes.remote_10ft },
       { id: 'remote_25ft', label: 'Remote soil, 25 ft (7.62 m) out', dist: 25, u: probes.remote_25ft }
     ];
+    const touch = rows.find(function (r) { return r.point === 'in_water_to_deck_3ft_water'; }) || row;
     const points = stations.map(function (s) {
       const dV = Math.abs(vPool * (1 - Number(s.u)));
-      return { id: s.id, label: s.label, dist: s.dist, u: s.u, dV: dV };
+      const mA = (typeof pointMilliamp === 'function') ? pointMilliamp(dV, touch) : 0;
+      return { id: s.id, label: s.label, dist: s.dist, u: s.u, dV: dV, mA: mA };
     });
     const max = points.reduce(function (m, p) { return Math.max(m, p.dV); }, 0) || 1;
-    points.forEach(function (p) { p.heat = p.dV / max; });
+    points.forEach(function (p) { p.heat = p.dV; });
     const rail = rows.find(function (r) { return r.point === 'bonded_rail'; });
     return {
       case: row.case,
@@ -235,12 +253,27 @@
       discrete: true
     };
   }
-  function heatColor(heat) {
-    const t = Math.max(0, Math.min(1, heat));
-    const r = Math.round(40 + 200 * t);
-    const g = Math.round(90 + 40 * (1 - t));
-    const b = Math.round(180 * (1 - t) + 30);
-    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  function heatColor(volts, mA) {
+    if (typeof voltageFill === 'function') return voltageFill(volts, mA);
+    const painted = (typeof heatPaint === 'function') ? heatPaint(volts, mA) : null;
+    if (painted) return 'rgb(' + painted.rgb.join(',') + ')';
+    const v = Math.abs(Number(volts) || 0);
+    if (v >= 20) return 'rgb(127,29,29)';
+    if (Number(mA) > 4) return 'rgb(250,204,21)';
+    if (v <= 0.5) return 'rgb(43,159,217)';
+    if (v <= 1) return 'rgb(242,183,5)';
+    return 'rgb(220,38,38)';
+  }
+  function setWaterDeckWarn(volts) {
+    const el = $('waterDeckWarn');
+    if (!el) return;
+    if (!(Number(volts) > 1)) {
+      el.hidden = true;
+      el.textContent = '';
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML = '<b>Water-to-deck warning:</b> water-to-deck is ' + Number(volts).toFixed(3) + ' V, above 1 V.';
   }
   window.__drawFaultMap = function () {
     const map = window.__faultMap;
@@ -258,11 +291,10 @@
     c.font = '16px Segoe UI, Arial';
     c.fillText('No interpolated field. Pool water and the bonded rail stay cool. DRAFT.', 24, 62);
     const Lx = 18.5, Ly = 11;
-    map.points.forEach(function (p) {
+    map.points.slice().sort(function (a, b) { return b.dist - a.dist; }).forEach(function (p) {
       const x = Lx + p.dist;
-      c.strokeStyle = heatColor(p.heat);
-      c.lineWidth = 10;
-      c.strokeRect(sx(-x), sy(Ly + p.dist), 2 * x * view.s, 2 * (Ly + p.dist) * view.s);
+      c.fillStyle = heatColor(p.dV, p.mA);
+      c.fillRect(sx(-x), sy(Ly + p.dist), 2 * x * view.s, 2 * (Ly + p.dist) * view.s);
     });
     c.fillStyle = heatColor(0);
     c.fillRect(sx(-Lx), sy(Ly), 2 * Lx * view.s, 2 * Ly * view.s);
@@ -281,28 +313,67 @@
     c.font = '14px Segoe UI, Arial';
     c.textAlign = 'left';
     c.fillText('Bonded rail ' + map.bondedDV + ' V', sx(Lx + 2) + 16, sy(0));
-    let y = 90;
+    const deck = map.points.find(function (p) { return p.id === 'v5_3ft_water'; });
+    const stationTop = 78;
+    const stationLines = map.points.length + ((deck && deck.dV > 1) ? 1 : 0);
+    const stationBox = { x: 16, y: stationTop, w: 640, h: 16 + stationLines * 24 + 12 };
+    c.fillStyle = '#ffffff';
+    c.fillRect(stationBox.x, stationBox.y, stationBox.w, stationBox.h);
+    c.strokeStyle = '#d5dbe3';
+    c.lineWidth = 1;
+    c.strokeRect(stationBox.x, stationBox.y, stationBox.w, stationBox.h);
+    let y = stationTop + 22;
     map.points.forEach(function (p) {
-      c.fillStyle = heatColor(p.heat);
-      c.fillRect(24, y, 18, 18);
+      c.fillStyle = heatColor(p.dV, p.mA);
+      c.fillRect(28, y - 14, 18, 18);
       c.fillStyle = '#1b2430';
-      c.fillText(p.label + ': ' + p.dV.toFixed(3) + ' V', 50, y + 14);
+      c.font = '14px Segoe UI, Arial';
+      c.textAlign = 'left';
+      c.fillText(p.label + ': ' + p.dV.toFixed(3) + ' V · ' + Number(p.mA).toFixed(3) + ' mA', 54, y);
       y += 24;
     });
-    const lx = 24, ly = canvas.height - 70, lw = 420, lh = 18;
-    for (let i = 0; i < lw; i++) {
-      c.fillStyle = heatColor(i / lw);
-      c.fillRect(lx + i, ly, 1.2, lh);
+    setWaterDeckWarn(deck ? deck.dV : 0);
+    if (deck && deck.dV > 1) {
+      c.fillStyle = '#8f1212';
+      c.font = '700 16px Segoe UI, Arial';
+      c.textAlign = 'left';
+      c.fillText('Water-to-deck warning: ' + deck.dV.toFixed(3) + ' V, above 1 V', 28, y);
     }
+    window.__faultStationBox = stationBox;
+    const lx = 24, ly = canvas.height - 70, lw = 420, lh = 18;
+    const legendBox = { x: lx - 10, y: ly - 10, w: lw + 20, h: lh + 52 };
+    c.fillStyle = '#ffffff';
+    c.fillRect(legendBox.x, legendBox.y, legendBox.w, legendBox.h);
+    window.__faultLegendBox = legendBox;
+    [['≤ 0.5 V', 0.4, 3.9], ['≤ 1 V', 0.75, 3.9], ['4 mA', 0.2, 4.1], ['10 mA', 0.2, 10], ['≥ 20 V', 20, 0]].forEach(function (band, i) {
+      c.fillStyle = heatColor(band[1], band[2]);
+      c.fillRect(lx + i * (lw / 5), ly, lw / 5, lh);
+    });
     c.strokeStyle = '#334';
     c.strokeRect(lx, ly, lw, lh);
     c.fillStyle = '#1b2430';
     c.textAlign = 'center';
-    c.fillText('0 V', lx, ly + 36);
-    c.fillText(map.maxDV.toFixed(2) + ' V', lx + lw, ly + 36);
-    c.fillText('|V_water − V_surface| (V)', lx + lw / 2, ly + 54);
+    ['≤ 0.5 V', '≤ 1 V', '4 mA', '10 mA', '≥ 20 V'].forEach(function (txt, i) {
+      c.fillText(txt, lx + (i + 0.5) * (lw / 5), ly + 36);
+    });
+    c.fillText('|V_water − V_surface| and body current · 4 mA line', lx + lw / 2, ly + 54);
+    window.__faultLegend = '4 mA line · yellow above 4 mA · red by 10 mA · dark red at or above 20 V';
+    const steelOn = controls().pool === 'S';
+    if (steelOn) {
+      const ban = $('steelBan');
+      if (ban) {
+        ban.hidden = false;
+        ban.textContent = 'Steel-wall results under revision - steel wall being re-modeled as bonded metal; values shown are not valid for decisions.';
+      }
+      if (window.__lookupResult) {
+        window.__lookupResult.steelRevision = true;
+        window.__lookupResult.reference = true;
+      }
+      map.reference = true;
+    }
+    if ((map.reference || steelOn) && typeof drawReferenceOverlay === 'function') drawReferenceOverlay(canvas);
     if ($('topTag')) $('topTag').textContent = 'WATER-TO-DECK · discrete lookup points';
-    window.__topMap = { solved: true, fault: true, waterLabel: 'discrete lookup points, not an interpolated field' };
+    window.__topMap = { solved: true, fault: true, reference: !!map.reference, waterLabel: 'discrete lookup points, not an interpolated field' };
     return true;
   };
 
@@ -311,17 +382,48 @@
     eraPack().rows.forEach(function (r) { if (builds.indexOf(r.build_era) < 0) builds.push(r.build_era); });
     return builds;
   }
+  let eraUserCase = '';
+  let eraSyncKey = '';
+  function eraCaseLabel(rows, cs) {
+    const row = rows.find(function (r) { return r.case === cs; });
+    return (row && row.description) ? row.description : cs;
+  }
+  function pickEraCase(cases, rows) {
+    const c = controls();
+    const poolWord = { G: 'gunite', P: 'polymer', S: 'steel', F: 'fiberglass' }[c.pool] || '';
+    let best = cases[0];
+    let bestScore = -999;
+    cases.forEach(function (cs) {
+      const row = rows.find(function (r) { return r.case === cs; }) || {};
+      const text = String(row.description || '').toLowerCase();
+      let score = 0;
+      if (poolWord && text.indexOf(poolWord) >= 0) score += 4;
+      if (c.pool === 'S' && /steel/.test(text)) score += 4;
+      if (c.deck === 'paver' && /paver/.test(text)) score += 2;
+      if (c.deck === 'concrete' && /paver/.test(text)) score -= 2;
+      if (c.bond === 'ring' && /ring/.test(text)) score += 1;
+      if ((c.bond === 'grid3' || c.bond === 'paver3' || c.bond === 'wwm_bond') && /grid|mesh|slab/.test(text)) score += 1;
+      if (score > bestScore) { bestScore = score; best = cs; }
+    });
+    return best;
+  }
   function renderEra() {
     const build = ($('buildEra') || {}).value || '';
     const out = $('buildEraReadout');
-    if (!build) { if (out) out.textContent = ''; return false; }
+    if (!build) { if (out) out.textContent = ''; eraUserCase = ''; eraSyncKey = ''; return false; }
     const rows = eraPack().rows.filter(function (r) { return r.build_era === build; });
     const cases = [];
     rows.forEach(function (r) { if (cases.indexOf(r.case) < 0) cases.push(r.case); });
     const caseSel = $('buildEraCase');
+    const c = controls();
+    const key = [build, c.pool, c.bond, c.deck].join('|');
+    const keyChanged = key !== eraSyncKey;
+    eraSyncKey = key;
     if (caseSel) {
-      const keep = cases.indexOf(caseSel.value) >= 0 ? caseSel.value : cases[0];
-      caseSel.innerHTML = cases.map(function (cs) { return '<option value="' + esc(cs) + '">' + esc(cs) + '</option>'; }).join('');
+      const matched = pickEraCase(cases, rows);
+      const current = caseSel.value;
+      const keep = (!keyChanged && cases.indexOf(current) >= 0) ? current : matched;
+      caseSel.innerHTML = cases.map(function (cs) { return '<option value="' + esc(cs) + '">' + esc(eraCaseLabel(rows, cs)) + '</option>'; }).join('');
       caseSel.value = keep;
     }
     const cs = caseSel ? caseSel.value : cases[0];
@@ -368,6 +470,19 @@
       Rbody_p50_ohm: row.Rbody_p50_ohm
     };
     window.__eraFlags = { era: row.era_flag, nec: row.nec_2023, case: row.case };
+    const desc = String(row.description || '').toLowerCase();
+    const poolWord = { G: 'gunite', P: 'polymer', S: 'steel', F: 'fiberglass' }[controls().pool] || '';
+    const deckWord = controls().deck === 'paver' ? 'paver' : 'concrete';
+    const poolMismatch = poolWord && desc.indexOf(poolWord) < 0 && !(controls().pool === 'S' && /steel/.test(desc));
+    const deckMismatch = desc.indexOf('paver') >= 0 ? controls().deck !== 'paver' : (desc.indexOf('concrete') >= 0 && controls().deck !== 'concrete');
+    if (poolMismatch || deckMismatch) {
+      const message = 'Not solved for these exact conditions - showing reference case ' + row.description + ' (' + row.case + ')';
+      window.__lookupResult.reference = true;
+      window.__lookupResult.status = 'reference';
+      window.__lookupResult.message = message;
+      window.__lookupResult.note = 'Displayed case pool or deck differs from the selection. Values are for reference, not a result.';
+      if (out) out.innerHTML = '<div class="refban"><b>' + esc(message) + '</b><br>' + esc(window.__lookupResult.note) + '</div>' + out.innerHTML;
+    }
     return true;
   }
 
@@ -680,8 +795,10 @@
         }
       } else {
         window.__faultMap = null;
+        setWaterDeckWarn(0);
         renderBatchPoints();
-        if (keepPoint && $('touchPoint') && [...$('touchPoint').options].some(o => o.value === keepPoint)) $('touchPoint').value = keepPoint;
+        const railChoseHandrail = !!($('rail') && $('rail').checked && $('touchPoint') && $('touchPoint').value === 'floating_handrail' && keepPoint && keepPoint !== 'floating_handrail');
+        if (!railChoseHandrail && keepPoint && $('touchPoint') && [...$('touchPoint').options].some(o => o.value === keepPoint)) $('touchPoint').value = keepPoint;
         renderBatchPoints();
         if (keepPath && $('touchPath') && [...$('touchPath').options].some(o => o.value === keepPath)) $('touchPath').value = keepPath;
         const R = self.FDRingPlacement;
@@ -721,6 +838,8 @@
       el.addEventListener('input', save);
       el.addEventListener('change', function () {
         save();
+        if (id === 'buildEraCase') eraUserCase = el.value;
+        if (id === 'buildEra') eraUserCase = '';
         window.__renderTouchLookup();
         setTimeout(function () { window.__renderTouchLookup(); }, 0);
       });

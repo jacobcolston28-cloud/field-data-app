@@ -38,6 +38,12 @@
   #touchReadout .ma.mid{background:#fff3cd;color:#7a5600}
   #touchReadout .ma.high{background:#f8d0cd;color:#8f1212}
   #touchReadout details{margin-top:4px;font-size:11px;color:#3b4654}
+  #waterDeckWarn{margin-top:6px;padding:6px 8px;border-radius:4px;background:#f8d0cd;color:#8f1212;font-weight:700}
+  #waterDeckWarn[hidden]{display:none}
+  .refban{margin:8px 10px;padding:8px 10px;border-radius:4px;background:#fff3cd;color:#7a5600;font-weight:700}
+  .refban[hidden]{display:none}
+  .steelban{margin:8px 10px;padding:8px 10px;border-radius:4px;background:#f8d0cd;color:#8f1212;font-weight:700}
+  .steelban[hidden]{display:none}
   .soilbadge{display:inline-block;font-weight:700;font-size:11px;padding:1px 6px;border-radius:3px;margin:0 4px 4px 0}
   .soilbadge.draft{background:#f2b705;color:#1b2430}
   .soilbadge.strong{background:#d9f2e3;color:#146c36}
@@ -322,6 +328,7 @@
       <label class="opt" for="faultCase">Fault</label>
       <select id="faultCase"><option value="">None</option></select>
       <div id="faultReadout" class="hint"></div>
+      <div id="waterDeckWarn" class="banner warnban" hidden></div>
       <details><summary>Coupled pool voltage</summary><div id="hypothesisTable" class="hint"></div></details>
     </fieldset>
     <fieldset id="buildEraBox"><legend>Build era (DRAFT)</legend>
@@ -333,7 +340,7 @@
       <div id="buildEraReadout" class="hint"></div>
     </fieldset>
     <fieldset id="ringPlaceBox"><legend>2b &middot; Ring Placement &amp; Touch Readout (DRAFT)</legend>
-      <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values follow the page settings. Estimate rows are labeled estimate. NEV amplitude rescaling is labeled scaled. Other combinations show Not solved for this combination.</div>
+      <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values follow the page settings. Estimate rows are labeled estimate. NEV amplitude rescaling is labeled scaled. Other combinations show: Not solved for these exact conditions - showing reference case, with the nearest solved row.</div>
       <div class="hint" id="flagLegend">Flag legend: S = solved, R = Richardson-extrapolated, E = estimate, U = below mesh noise, B = bounding only, F = fine-mesh check.</div>
       <div id="ringPlacementWrap">
         <label class="opt" for="ringPlacement">Ring placement</label>
@@ -416,9 +423,13 @@
       <div class="panel view"><h2>Animated Cross-Section Cutaway <span id="secTag"></span></h2><canvas id="sec" width="1340" height="1120"></canvas></div>
     </div>
     <div class="panel notes" id="notes"></div>
+    <div id="steelBan" class="steelban" hidden></div>
+    <div id="referenceBan" class="refban" hidden></div>
+    <div id="refSnapNote" class="hint" hidden></div>
   </section>
 </main>
 <div class="panel notes" id="assumptionsPanel" style="margin:10px"><b>Assumptions &amp; connections (DRAFT)</b><div id="assumptionsBody">Select a case to see the connections and impedances stated in the lookup packs.</div></div>
+<footer id="ver" style="padding:8px 16px 16px;color:#5b6675">DRAFT · app 0.1.12-draft</footer>
 <script>
 "use strict";
 const MODEL = {"H12":{"GR":{"R_pool_ohm":47.722,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":3.0041,"touch_1ft_unit":0.0048,"touch_3ft_unit":0.18795,"touch_5ft_unit":0.32721,"touch_8ft_unit":0.55404,"step_0p5_to_3ft_unit":0.18544,"touch_3ft_20kohm_V":0.5633,"touch_3ft_300ohm_V":0.4871,"touch_8ft_20kohm_V":1.6605,"touch_8ft_300ohm_V":1.436,"step_2p5ft_20kohm_V":0.5558,"sag_300ohm_vs_20kohm_pct":13.5},"GG":{"R_pool_ohm":37.361,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":2.9747,"touch_1ft_unit":0.001,"touch_3ft_unit":0.00236,"touch_5ft_unit":0.14676,"touch_8ft_unit":0.37787,"step_0p5_to_3ft_unit":0.00138,"touch_3ft_20kohm_V":0.007,"touch_3ft_300ohm_V":0.0062,"touch_8ft_20kohm_V":1.122,"touch_8ft_300ohm_V":0.9996,"step_2p5ft_20kohm_V":0.0041,"sag_300ohm_vs_20kohm_pct":10.9},"SR":{"R_pool_ohm":51.308,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":3.0118,"touch_1ft_unit":0.0,"touch_3ft_unit":0.2026,"touch_5ft_unit":0.3495,"touch_8ft_unit":0.579,"step_0p5_to_3ft_unit":0.2026,"touch_3ft_20kohm_V":0.6086,"touch_3ft_300ohm_V":0.5211,"touch_8ft_20kohm_V":1.7394,"touch_8ft_300ohm_V":1.4891,"step_2p5ft_20kohm_V":0.6086,"sag_300ohm_vs_20kohm_pct":14.4},"SG":{"R_pool_ohm":38.789,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":2.9796,"touch_1ft_unit":0.0,"touch_3ft_unit":0.00254,"touch_5ft_unit":0.15222,"touch_8ft_unit":0.39188,"step_0p5_to_3ft_unit":0.00254,"touch_3ft_20kohm_V":0.0076,"touch_3ft_300ohm_V":0.0067,"touch_8ft_20kohm_V":1.1654,"touch_8ft_300ohm_V":1.0339,"step_2p5ft_20kohm_V":0.0075,"sag_300ohm_vs_20kohm_pct":11.3},"PR":{"R_pool_ohm":194.173,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":3.0916,"touch_1ft_unit":0.43947,"touch_3ft_unit":0.67334,"touch_5ft_unit":0.7983,"touch_8ft_unit":0.887,"step_0p5_to_3ft_unit":0.17372,"touch_3ft_20kohm_V":2.0617,"touch_3ft_300ohm_V":1.2638,"touch_8ft_20kohm_V":2.7159,"touch_8ft_300ohm_V":1.6648,"step_2p5ft_20kohm_V":0.5319,"sag_300ohm_vs_20kohm_pct":38.7},"PG":{"R_pool_ohm":59.681,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":3.0263,"touch_1ft_unit":0.00393,"touch_3ft_unit":0.00363,"touch_5ft_unit":0.21759,"touch_8ft_unit":0.56113,"step_0p5_to_3ft_unit":0.41799,"touch_3ft_20kohm_V":0.0109,"touch_3ft_300ohm_V":0.0092,"touch_8ft_20kohm_V":1.6931,"touch_8ft_300ohm_V":1.4164,"step_2p5ft_20kohm_V":1.2612,"sag_300ohm_vs_20kohm_pct":16.3},"FR":{"R_pool_ohm":195.752,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":3.0919,"touch_1ft_unit":0.43981,"touch_3ft_unit":0.67397,"touch_5ft_unit":0.79909,"touch_8ft_unit":0.88778,"step_0p5_to_3ft_unit":0.17402,"touch_3ft_20kohm_V":2.0636,"touch_3ft_300ohm_V":1.261,"touch_8ft_20kohm_V":2.7183,"touch_8ft_300ohm_V":1.6611,"step_2p5ft_20kohm_V":0.5328,"sag_300ohm_vs_20kohm_pct":38.9},"FG":{"R_pool_ohm":59.768,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":3.0264,"touch_1ft_unit":0.00393,"touch_3ft_unit":0.00363,"touch_5ft_unit":0.21775,"touch_8ft_unit":0.56155,"step_0p5_to_3ft_unit":0.41858,"touch_3ft_20kohm_V":0.011,"touch_3ft_300ohm_V":0.0092,"touch_8ft_20kohm_V":1.6944,"touch_8ft_300ohm_V":1.4171,"step_2p5ft_20kohm_V":1.263,"sag_300ohm_vs_20kohm_pct":16.4}},"H25":{"GR":{"R_pool_ohm":47.722,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.2862,"touch_1ft_unit":0.0048,"touch_3ft_unit":0.18795,"touch_5ft_unit":0.32721,"touch_8ft_unit":0.55404,"step_0p5_to_3ft_unit":0.18544,"touch_3ft_20kohm_V":0.8037,"touch_3ft_300ohm_V":0.695,"touch_8ft_20kohm_V":2.3691,"touch_8ft_300ohm_V":2.0488,"step_2p5ft_20kohm_V":0.7929,"sag_300ohm_vs_20kohm_pct":13.5},"GG":{"R_pool_ohm":37.361,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.2179,"touch_1ft_unit":0.001,"touch_3ft_unit":0.00236,"touch_5ft_unit":0.14676,"touch_8ft_unit":0.37787,"step_0p5_to_3ft_unit":0.00138,"touch_3ft_20kohm_V":0.0099,"touch_3ft_300ohm_V":0.0088,"touch_8ft_20kohm_V":1.5909,"touch_8ft_300ohm_V":1.4173,"step_2p5ft_20kohm_V":0.0058,"sag_300ohm_vs_20kohm_pct":10.9},"SR":{"R_pool_ohm":51.308,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.3038,"touch_1ft_unit":0.0,"touch_3ft_unit":0.2026,"touch_5ft_unit":0.3495,"touch_8ft_unit":0.579,"step_0p5_to_3ft_unit":0.2026,"touch_3ft_20kohm_V":0.8697,"touch_3ft_300ohm_V":0.7446,"touch_8ft_20kohm_V":2.4856,"touch_8ft_300ohm_V":2.128,"step_2p5ft_20kohm_V":0.8697,"sag_300ohm_vs_20kohm_pct":14.4},"SG":{"R_pool_ohm":38.789,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.2293,"touch_1ft_unit":0.0,"touch_3ft_unit":0.00254,"touch_5ft_unit":0.15222,"touch_8ft_unit":0.39188,"step_0p5_to_3ft_unit":0.00254,"touch_3ft_20kohm_V":0.0107,"touch_3ft_300ohm_V":0.0095,"touch_8ft_20kohm_V":1.6541,"touch_8ft_300ohm_V":1.4676,"step_2p5ft_20kohm_V":0.0107,"sag_300ohm_vs_20kohm_pct":11.3},"PR":{"R_pool_ohm":194.173,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.4876,"touch_1ft_unit":0.43947,"touch_3ft_unit":0.67334,"touch_5ft_unit":0.7983,"touch_8ft_unit":0.887,"step_0p5_to_3ft_unit":0.17372,"touch_3ft_20kohm_V":2.9926,"touch_3ft_300ohm_V":1.8344,"touch_8ft_20kohm_V":3.9423,"touch_8ft_300ohm_V":2.4165,"step_2p5ft_20kohm_V":0.7721,"sag_300ohm_vs_20kohm_pct":38.7},"PG":{"R_pool_ohm":59.681,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.3374,"touch_1ft_unit":0.00393,"touch_3ft_unit":0.00363,"touch_5ft_unit":0.21759,"touch_8ft_unit":0.56113,"step_0p5_to_3ft_unit":0.41799,"touch_3ft_20kohm_V":0.0157,"touch_3ft_300ohm_V":0.0131,"touch_8ft_20kohm_V":2.4266,"touch_8ft_300ohm_V":2.03,"step_2p5ft_20kohm_V":1.8076,"sag_300ohm_vs_20kohm_pct":16.3},"FR":{"R_pool_ohm":195.752,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.4882,"touch_1ft_unit":0.43981,"touch_3ft_unit":0.67397,"touch_5ft_unit":0.79909,"touch_8ft_unit":0.88778,"step_0p5_to_3ft_unit":0.17402,"touch_3ft_20kohm_V":2.9956,"touch_3ft_300ohm_V":1.8305,"touch_8ft_20kohm_V":3.9459,"touch_8ft_300ohm_V":2.4112,"step_2p5ft_20kohm_V":0.7734,"sag_300ohm_vs_20kohm_pct":38.9},"FG":{"R_pool_ohm":59.768,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.3377,"touch_1ft_unit":0.00393,"touch_3ft_unit":0.00363,"touch_5ft_unit":0.21775,"touch_8ft_unit":0.56155,"step_0p5_to_3ft_unit":0.41858,"touch_3ft_20kohm_V":0.0157,"touch_3ft_300ohm_V":0.0131,"touch_8ft_20kohm_V":2.4286,"touch_8ft_300ohm_V":2.0311,"step_2p5ft_20kohm_V":1.8102,"sag_300ohm_vs_20kohm_pct":16.4}},"H35":{"GR":{"R_pool_ohm":47.722,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.48,"touch_1ft_unit":0.0048,"touch_3ft_unit":0.18795,"touch_5ft_unit":0.32721,"touch_8ft_unit":0.55404,"step_0p5_to_3ft_unit":0.18544,"touch_3ft_20kohm_V":1.0275,"touch_3ft_300ohm_V":0.8886,"touch_8ft_20kohm_V":3.0289,"touch_8ft_300ohm_V":2.6195,"step_2p5ft_20kohm_V":1.0138,"sag_300ohm_vs_20kohm_pct":13.5},"GG":{"R_pool_ohm":37.361,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.3801,"touch_1ft_unit":0.001,"touch_3ft_unit":0.00236,"touch_5ft_unit":0.14676,"touch_8ft_unit":0.37787,"step_0p5_to_3ft_unit":0.00138,"touch_3ft_20kohm_V":0.0127,"touch_3ft_300ohm_V":0.0113,"touch_8ft_20kohm_V":2.0292,"touch_8ft_300ohm_V":1.8078,"step_2p5ft_20kohm_V":0.0074,"sag_300ohm_vs_20kohm_pct":10.9},"SR":{"R_pool_ohm":51.308,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.5058,"touch_1ft_unit":0.0,"touch_3ft_unit":0.2026,"touch_5ft_unit":0.3495,"touch_8ft_unit":0.579,"step_0p5_to_3ft_unit":0.2026,"touch_3ft_20kohm_V":1.1126,"touch_3ft_300ohm_V":0.9526,"touch_8ft_20kohm_V":3.1797,"touch_8ft_300ohm_V":2.7223,"step_2p5ft_20kohm_V":1.1126,"sag_300ohm_vs_20kohm_pct":14.4},"SG":{"R_pool_ohm":38.789,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.3967,"touch_1ft_unit":0.0,"touch_3ft_unit":0.00254,"touch_5ft_unit":0.15222,"touch_8ft_unit":0.39188,"step_0p5_to_3ft_unit":0.00254,"touch_3ft_20kohm_V":0.0137,"touch_3ft_300ohm_V":0.0121,"touch_8ft_20kohm_V":2.1108,"touch_8ft_300ohm_V":1.8727,"step_2p5ft_20kohm_V":0.0137,"sag_300ohm_vs_20kohm_pct":11.3},"PR":{"R_pool_ohm":194.173,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.7739,"touch_1ft_unit":0.43947,"touch_3ft_unit":0.67334,"touch_5ft_unit":0.7983,"touch_8ft_unit":0.887,"step_0p5_to_3ft_unit":0.17372,"touch_3ft_20kohm_V":3.8504,"touch_3ft_300ohm_V":2.3602,"touch_8ft_20kohm_V":5.0722,"touch_8ft_300ohm_V":3.1091,"step_2p5ft_20kohm_V":0.9934,"sag_300ohm_vs_20kohm_pct":38.7},"PG":{"R_pool_ohm":59.681,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.5548,"touch_1ft_unit":0.00393,"touch_3ft_unit":0.00363,"touch_5ft_unit":0.21759,"touch_8ft_unit":0.56113,"step_0p5_to_3ft_unit":0.41799,"touch_3ft_20kohm_V":0.0201,"touch_3ft_300ohm_V":0.0168,"touch_8ft_20kohm_V":3.1077,"touch_8ft_300ohm_V":2.5998,"step_2p5ft_20kohm_V":2.3149,"sag_300ohm_vs_20kohm_pct":16.3},"FR":{"R_pool_ohm":195.752,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.7747,"touch_1ft_unit":0.43981,"touch_3ft_unit":0.67397,"touch_5ft_unit":0.79909,"touch_8ft_unit":0.88778,"step_0p5_to_3ft_unit":0.17402,"touch_3ft_20kohm_V":3.8542,"touch_3ft_300ohm_V":2.3552,"touch_8ft_20kohm_V":5.077,"touch_8ft_300ohm_V":3.1023,"step_2p5ft_20kohm_V":0.9951,"sag_300ohm_vs_20kohm_pct":38.9},"FG":{"R_pool_ohm":59.768,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.5552,"touch_1ft_unit":0.00393,"touch_3ft_unit":0.00363,"touch_5ft_unit":0.21775,"touch_8ft_unit":0.56155,"step_0p5_to_3ft_unit":0.41858,"touch_3ft_20kohm_V":0.0201,"touch_3ft_300ohm_V":0.0168,"touch_8ft_20kohm_V":3.1102,"touch_8ft_300ohm_V":2.6013,"step_2p5ft_20kohm_V":2.3184,"sag_300ohm_vs_20kohm_pct":16.4}},"H12_LowMoist":{"GR":{"R_pool_ohm":8.048,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":2.6138,"touch_1ft_unit":0.01845,"touch_3ft_unit":0.23298,"touch_5ft_unit":0.3678,"touch_8ft_unit":0.58997,"step_0p5_to_3ft_unit":0.22033,"touch_3ft_20kohm_V":0.6087,"touch_3ft_300ohm_V":0.5931,"touch_8ft_20kohm_V":1.5415,"touch_8ft_300ohm_V":1.5018,"step_2p5ft_20kohm_V":0.5757,"sag_300ohm_vs_20kohm_pct":2.6},"GG":{"R_pool_ohm":7.527,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":2.59,"touch_1ft_unit":0.01021,"touch_3ft_unit":0.00253,"touch_5ft_unit":0.20964,"touch_8ft_unit":0.54333,"step_0p5_to_3ft_unit":0.00727,"touch_3ft_20kohm_V":0.0066,"touch_3ft_300ohm_V":0.0064,"touch_8ft_20kohm_V":1.4067,"touch_8ft_300ohm_V":1.3728,"step_2p5ft_20kohm_V":0.0188,"sag_300ohm_vs_20kohm_pct":2.4},"SR":{"R_pool_ohm":8.642,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":2.6384,"touch_1ft_unit":1e-05,"touch_3ft_unit":0.22587,"touch_5ft_unit":0.37154,"touch_8ft_unit":0.60625,"step_0p5_to_3ft_unit":0.22587,"touch_3ft_20kohm_V":0.5957,"touch_3ft_300ohm_V":0.5793,"touch_8ft_20kohm_V":1.5989,"touch_8ft_300ohm_V":1.5548,"step_2p5ft_20kohm_V":0.5957,"sag_300ohm_vs_20kohm_pct":2.8},"SG":{"R_pool_ohm":8.012,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":2.6122,"touch_1ft_unit":1e-05,"touch_3ft_unit":0.0036,"touch_5ft_unit":0.21589,"touch_8ft_unit":0.55807,"step_0p5_to_3ft_unit":0.0036,"touch_3ft_20kohm_V":0.0094,"touch_3ft_300ohm_V":0.0092,"touch_8ft_20kohm_V":1.4572,"touch_8ft_300ohm_V":1.4199,"step_2p5ft_20kohm_V":0.0094,"sag_300ohm_vs_20kohm_pct":2.6},"PR":{"R_pool_ohm":141.581,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":3.0804,"touch_1ft_unit":0.63211,"touch_3ft_unit":0.87439,"touch_5ft_unit":0.95229,"touch_8ft_unit":0.97552,"step_0p5_to_3ft_unit":0.17858,"touch_3ft_20kohm_V":2.6745,"touch_3ft_300ohm_V":1.8299,"touch_8ft_20kohm_V":2.9839,"touch_8ft_300ohm_V":2.0415,"step_2p5ft_20kohm_V":0.5462,"sag_300ohm_vs_20kohm_pct":31.6},"PG":{"R_pool_ohm":38.59,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":2.9789,"touch_1ft_unit":0.0057,"touch_3ft_unit":0.00569,"touch_5ft_unit":0.34126,"touch_8ft_unit":0.88365,"step_0p5_to_3ft_unit":0.60709,"touch_3ft_20kohm_V":0.0169,"touch_3ft_300ohm_V":0.015,"touch_8ft_20kohm_V":2.6273,"touch_8ft_300ohm_V":2.3323,"step_2p5ft_20kohm_V":1.805,"sag_300ohm_vs_20kohm_pct":11.2},"FR":{"R_pool_ohm":142.696,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":3.0807,"touch_1ft_unit":0.63226,"touch_3ft_unit":0.8746,"touch_5ft_unit":0.9525,"touch_8ft_unit":0.97569,"step_0p5_to_3ft_unit":0.17862,"touch_3ft_20kohm_V":2.6753,"touch_3ft_300ohm_V":1.8259,"touch_8ft_20kohm_V":2.9845,"touch_8ft_300ohm_V":2.037,"step_2p5ft_20kohm_V":0.5464,"sag_300ohm_vs_20kohm_pct":31.7},"FG":{"R_pool_ohm":38.663,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":1.8172,"V_oc_RMS_V":3.1229,"share_180Hz_pct":58.2,"V_pool_coupled_RMS_V":2.9792,"touch_1ft_unit":0.00571,"touch_3ft_unit":0.00569,"touch_5ft_unit":0.34132,"touch_8ft_unit":0.88381,"step_0p5_to_3ft_unit":0.60728,"touch_3ft_20kohm_V":0.0169,"touch_3ft_300ohm_V":0.015,"touch_8ft_20kohm_V":2.6279,"touch_8ft_300ohm_V":2.3324,"step_2p5ft_20kohm_V":1.8057,"sag_300ohm_vs_20kohm_pct":11.2}},"H25_LowMoist":{"GR":{"R_pool_ohm":8.048,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":3.3953,"touch_1ft_unit":0.01845,"touch_3ft_unit":0.23298,"touch_5ft_unit":0.3678,"touch_8ft_unit":0.58997,"step_0p5_to_3ft_unit":0.22033,"touch_3ft_20kohm_V":0.7907,"touch_3ft_300ohm_V":0.7704,"touch_8ft_20kohm_V":2.0023,"touch_8ft_300ohm_V":1.9508,"step_2p5ft_20kohm_V":0.7478,"sag_300ohm_vs_20kohm_pct":2.6},"GG":{"R_pool_ohm":7.527,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":3.3435,"touch_1ft_unit":0.01021,"touch_3ft_unit":0.00253,"touch_5ft_unit":0.20964,"touch_8ft_unit":0.54333,"step_0p5_to_3ft_unit":0.00727,"touch_3ft_20kohm_V":0.0085,"touch_3ft_300ohm_V":0.0083,"touch_8ft_20kohm_V":1.816,"touch_8ft_300ohm_V":1.7722,"step_2p5ft_20kohm_V":0.0243,"sag_300ohm_vs_20kohm_pct":2.4},"SR":{"R_pool_ohm":8.642,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":3.4493,"touch_1ft_unit":1e-05,"touch_3ft_unit":0.22587,"touch_5ft_unit":0.37154,"touch_8ft_unit":0.60625,"step_0p5_to_3ft_unit":0.22587,"touch_3ft_20kohm_V":0.7788,"touch_3ft_300ohm_V":0.7573,"touch_8ft_20kohm_V":2.0902,"touch_8ft_300ohm_V":2.0326,"step_2p5ft_20kohm_V":0.7787,"sag_300ohm_vs_20kohm_pct":2.8},"SG":{"R_pool_ohm":8.012,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":3.3919,"touch_1ft_unit":1e-05,"touch_3ft_unit":0.0036,"touch_5ft_unit":0.21589,"touch_8ft_unit":0.55807,"step_0p5_to_3ft_unit":0.0036,"touch_3ft_20kohm_V":0.0122,"touch_3ft_300ohm_V":0.0119,"touch_8ft_20kohm_V":1.8922,"touch_8ft_300ohm_V":1.8437,"step_2p5ft_20kohm_V":0.0122,"sag_300ohm_vs_20kohm_pct":2.6},"PR":{"R_pool_ohm":141.581,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.4619,"touch_1ft_unit":0.63211,"touch_3ft_unit":0.87439,"touch_5ft_unit":0.95229,"touch_8ft_unit":0.97552,"step_0p5_to_3ft_unit":0.17858,"touch_3ft_20kohm_V":3.874,"touch_3ft_300ohm_V":2.6506,"touch_8ft_20kohm_V":4.3221,"touch_8ft_300ohm_V":2.9571,"step_2p5ft_20kohm_V":0.7912,"sag_300ohm_vs_20kohm_pct":31.6},"PG":{"R_pool_ohm":38.59,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.2277,"touch_1ft_unit":0.0057,"touch_3ft_unit":0.00569,"touch_5ft_unit":0.34126,"touch_8ft_unit":0.88365,"step_0p5_to_3ft_unit":0.60709,"touch_3ft_20kohm_V":0.024,"touch_3ft_300ohm_V":0.0213,"touch_8ft_20kohm_V":3.7287,"touch_8ft_300ohm_V":3.3101,"step_2p5ft_20kohm_V":2.5617,"sag_300ohm_vs_20kohm_pct":11.2},"FR":{"R_pool_ohm":142.696,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.4627,"touch_1ft_unit":0.63226,"touch_3ft_unit":0.8746,"touch_5ft_unit":0.9525,"touch_8ft_unit":0.97569,"step_0p5_to_3ft_unit":0.17862,"touch_3ft_20kohm_V":3.8754,"touch_3ft_300ohm_V":2.645,"touch_8ft_20kohm_V":4.3234,"touch_8ft_300ohm_V":2.9507,"step_2p5ft_20kohm_V":0.7915,"sag_300ohm_vs_20kohm_pct":31.7},"FG":{"R_pool_ohm":38.663,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":3.7859,"V_oc_RMS_V":4.5588,"share_180Hz_pct":83.0,"V_pool_coupled_RMS_V":4.2283,"touch_1ft_unit":0.00571,"touch_3ft_unit":0.00569,"touch_5ft_unit":0.34132,"touch_8ft_unit":0.88381,"step_0p5_to_3ft_unit":0.60728,"touch_3ft_20kohm_V":0.024,"touch_3ft_300ohm_V":0.0213,"touch_8ft_20kohm_V":3.7298,"touch_8ft_300ohm_V":3.3104,"step_2p5ft_20kohm_V":2.5628,"sag_300ohm_vs_20kohm_pct":11.2}},"H35_LowMoist":{"GR":{"R_pool_ohm":8.048,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":4.1697,"touch_1ft_unit":0.01845,"touch_3ft_unit":0.23298,"touch_5ft_unit":0.3678,"touch_8ft_unit":0.58997,"step_0p5_to_3ft_unit":0.22033,"touch_3ft_20kohm_V":0.9711,"touch_3ft_300ohm_V":0.9461,"touch_8ft_20kohm_V":2.459,"touch_8ft_300ohm_V":2.3957,"step_2p5ft_20kohm_V":0.9184,"sag_300ohm_vs_20kohm_pct":2.6},"GG":{"R_pool_ohm":7.527,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":4.0934,"touch_1ft_unit":0.01021,"touch_3ft_unit":0.00253,"touch_5ft_unit":0.20964,"touch_8ft_unit":0.54333,"step_0p5_to_3ft_unit":0.00727,"touch_3ft_20kohm_V":0.0104,"touch_3ft_300ohm_V":0.0101,"touch_8ft_20kohm_V":2.2233,"touch_8ft_300ohm_V":2.1697,"step_2p5ft_20kohm_V":0.0298,"sag_300ohm_vs_20kohm_pct":2.4},"SR":{"R_pool_ohm":8.642,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":4.2492,"touch_1ft_unit":1e-05,"touch_3ft_unit":0.22587,"touch_5ft_unit":0.37154,"touch_8ft_unit":0.60625,"step_0p5_to_3ft_unit":0.22587,"touch_3ft_20kohm_V":0.9593,"touch_3ft_300ohm_V":0.9329,"touch_8ft_20kohm_V":2.5749,"touch_8ft_300ohm_V":2.5039,"step_2p5ft_20kohm_V":0.9593,"sag_300ohm_vs_20kohm_pct":2.8},"SG":{"R_pool_ohm":8.012,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":4.1646,"touch_1ft_unit":1e-05,"touch_3ft_unit":0.0036,"touch_5ft_unit":0.21589,"touch_8ft_unit":0.55807,"step_0p5_to_3ft_unit":0.0036,"touch_3ft_20kohm_V":0.015,"touch_3ft_300ohm_V":0.0146,"touch_8ft_20kohm_V":2.3232,"touch_8ft_300ohm_V":2.2637,"step_2p5ft_20kohm_V":0.015,"sag_300ohm_vs_20kohm_pct":2.6},"PR":{"R_pool_ohm":141.581,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.7365,"touch_1ft_unit":0.63211,"touch_3ft_unit":0.87439,"touch_5ft_unit":0.95229,"touch_8ft_unit":0.97552,"step_0p5_to_3ft_unit":0.17858,"touch_3ft_20kohm_V":4.9806,"touch_3ft_300ohm_V":3.4077,"touch_8ft_20kohm_V":5.5567,"touch_8ft_300ohm_V":3.8018,"step_2p5ft_20kohm_V":1.0172,"sag_300ohm_vs_20kohm_pct":31.6},"PG":{"R_pool_ohm":38.59,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.3945,"touch_1ft_unit":0.0057,"touch_3ft_unit":0.00569,"touch_5ft_unit":0.34126,"touch_8ft_unit":0.88365,"step_0p5_to_3ft_unit":0.60709,"touch_3ft_20kohm_V":0.0306,"touch_3ft_300ohm_V":0.0272,"touch_8ft_20kohm_V":4.7577,"touch_8ft_300ohm_V":4.2236,"step_2p5ft_20kohm_V":3.2686,"sag_300ohm_vs_20kohm_pct":11.2},"FR":{"R_pool_ohm":142.696,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.7375,"touch_1ft_unit":0.63226,"touch_3ft_unit":0.8746,"touch_5ft_unit":0.9525,"touch_8ft_unit":0.97569,"step_0p5_to_3ft_unit":0.17862,"touch_3ft_20kohm_V":4.9825,"touch_3ft_300ohm_V":3.4006,"touch_8ft_20kohm_V":5.5584,"touch_8ft_300ohm_V":3.7936,"step_2p5ft_20kohm_V":1.0176,"sag_300ohm_vs_20kohm_pct":31.7},"FG":{"R_pool_ohm":38.663,"V_oc_60Hz_V":2.5097,"V_oc_180Hz_V":5.3002,"V_oc_RMS_V":5.8773,"share_180Hz_pct":90.2,"V_pool_coupled_RMS_V":5.3953,"touch_1ft_unit":0.00571,"touch_3ft_unit":0.00569,"touch_5ft_unit":0.34132,"touch_8ft_unit":0.88381,"step_0p5_to_3ft_unit":0.60728,"touch_3ft_20kohm_V":0.0306,"touch_3ft_300ohm_V":0.0272,"touch_8ft_20kohm_V":4.7592,"touch_8ft_300ohm_V":4.224,"step_2p5ft_20kohm_V":3.2701,"sag_300ohm_vs_20kohm_pct":11.2}},"NB":{"S1_Light_Morning_FieldMatch":{"Scenario_ID":"S1_Light_Morning_FieldMatch","Scenario_Label":"S1: Light Morning (Field Match)","XFMR1_Pri_NEV_RMS_V":2.562,"Target_GEC_60Hz_V":2.467,"Target_GEC_180Hz_V":0.899,"Target_GEC_True_Remote_RMS_V":2.626,"Target_GEC_Current_mA":67.0,"Earth_Dome_98ft_Buffer_V":0.358,"Earth_Dome_98ft_Street_V":0.888,"Measured_NEV_to_98ft_Buffer_Rod_V":2.268,"AsFound_Vinyl_Touch_2ft_20kOhm_V":2.049,"AsFound_Vinyl_Touch_3ft_20kOhm_V":1.923,"Mitig_3ft_CuGrid_Touch_3ft_20kOhm_V":0.001},"S2_Evening_Peak":{"Scenario_ID":"S2_Evening_Peak","Scenario_Label":"S2: Evening Peak (Typical)","XFMR1_Pri_NEV_RMS_V":4.916,"Target_GEC_60Hz_V":4.619,"Target_GEC_180Hz_V":2.122,"Target_GEC_True_Remote_RMS_V":5.084,"Target_GEC_Current_mA":129.7,"Earth_Dome_98ft_Buffer_V":0.693,"Earth_Dome_98ft_Street_V":1.719,"Measured_NEV_to_98ft_Buffer_Rod_V":4.39,"AsFound_Vinyl_Touch_2ft_20kOhm_V":3.966,"AsFound_Vinyl_Touch_3ft_20kOhm_V":3.724,"Mitig_3ft_CuGrid_Touch_3ft_20kOhm_V":0.0015},"S6_Mitig_Isolator_Clean":{"Scenario_ID":"S6_Mitig_Isolator_Clean","Scenario_Label":"S6: Mitig - XFMR Isolator (Clean)","XFMR1_Pri_NEV_RMS_V":5.657,"Target_GEC_60Hz_V":0.02,"Target_GEC_180Hz_V":0.002,"Target_GEC_True_Remote_RMS_V":0.02,"Target_GEC_Current_mA":0.5,"Earth_Dome_98ft_Buffer_V":0.407,"Earth_Dome_98ft_Street_V":0.676,"Measured_NEV_to_98ft_Buffer_Rod_V":0.387,"AsFound_Vinyl_Touch_2ft_20kOhm_V":0.254,"AsFound_Vinyl_Touch_3ft_20kOhm_V":0.263,"Mitig_3ft_CuGrid_Touch_3ft_20kOhm_V":0.001},"S7_Mitig_Isolator_CATV_Bypass":{"Scenario_ID":"S7_Mitig_Isolator_CATV_Bypass","Scenario_Label":"S7: Mitig - Isolator + CATV Bypass","XFMR1_Pri_NEV_RMS_V":5.024,"Target_GEC_60Hz_V":3.673,"Target_GEC_180Hz_V":1.858,"Target_GEC_True_Remote_RMS_V":2.752,"Target_GEC_Current_mA":105.0,"Earth_Dome_98ft_Buffer_V":0.561,"Earth_Dome_98ft_Street_V":1.392,"Measured_NEV_to_98ft_Buffer_Rod_V":3.555,"AsFound_Vinyl_Touch_2ft_20kOhm_V":3.211,"AsFound_Vinyl_Touch_3ft_20kOhm_V":2.016,"Mitig_3ft_CuGrid_Touch_3ft_20kOhm_V":0.001}},"NEC":{"DryBase_P_RingOnly_8AWG":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":194.173,"V_pool_coupled_RMS_V":3.0916,"touch_20k_V":[1.5298,1.3456,1.2126,1.378,1.8143,2.0617,2.2072,2.3048,2.4443,2.5461,2.6333,2.7159],"touch_300_V":[0.9377,0.8248,0.7433,0.8447,1.1121,1.2638,1.3529,1.4128,1.4983,1.5607,1.6141,1.6648],"current_300_mA":[3.126,2.749,2.478,2.816,3.707,4.213,4.51,4.709,4.994,5.202,5.38,5.549]},"DryBase_P_CuGrid3ft_Conc":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":59.681,"V_pool_coupled_RMS_V":3.0263,"touch_20k_V":[1.2721,0.0118,0.0,0.0,0.0,0.0109,0.14,0.3103,0.6565,1.0043,1.3515,1.6931],"touch_300_V":[1.0642,0.0099,0.0,0.0,0.0,0.0092,0.1171,0.2596,0.5492,0.8402,1.1306,1.4164],"current_300_mA":[3.547,0.033,0.0,0.0,0.0,0.031,0.39,0.865,1.831,2.801,3.769,4.721]},"DryBase_P_PaverSubGrid3ft":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":58.411,"V_pool_coupled_RMS_V":3.0243,"touch_20k_V":[0.0041,0.0114,0.0148,0.0321,0.073,0.174,0.3645,0.5825,0.9843,1.3138,1.6008,1.8728],"touch_300_V":[0.0034,0.0095,0.0125,0.0269,0.0613,0.1461,0.306,0.489,0.8263,1.1029,1.3439,1.5721],"current_300_mA":[0.011,0.032,0.042,0.09,0.204,0.487,1.02,1.63,2.754,3.676,4.48,5.24]},"DryBase_P_RebarGrid3ft":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":59.681,"V_pool_coupled_RMS_V":3.0263,"touch_20k_V":[1.2721,0.0118,0.0,0.0,0.0,0.0109,0.14,0.3103,0.6565,1.0043,1.3515,1.6931],"touch_300_V":[1.0642,0.0099,0.0,0.0,0.0,0.0092,0.1171,0.2596,0.5492,0.8402,1.1306,1.4164],"current_300_mA":[3.547,0.033,0.0,0.0,0.0,0.031,0.39,0.865,1.831,2.801,3.769,4.721]},"DryBase_P_FullSlabWWMBond":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":24.578,"V_pool_coupled_RMS_V":2.9091,"touch_20k_V":[0.2937,0.0027,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0059],"touch_300_V":[0.2718,0.0025,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0055],"current_300_mA":[0.906,0.008,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.018]},"DryBase_P_FullSlabWWMUnb":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":36.137,"V_pool_coupled_RMS_V":2.9702,"touch_20k_V":[0.8064,0.9834,0.9836,0.9836,0.9836,0.9836,0.9836,0.9836,0.9836,0.9836,0.9836,0.987],"touch_300_V":[0.7211,0.8793,0.8794,0.8794,0.8794,0.8794,0.8794,0.8794,0.8794,0.8794,0.8794,0.8825],"current_300_mA":[2.404,2.931,2.931,2.931,2.931,2.931,2.931,2.931,2.931,2.931,2.931,2.942]},"DryBase_G_RingOnly_8AWG":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":47.722,"V_pool_coupled_RMS_V":3.0041,"touch_20k_V":[0.0075,0.0144,0.107,0.2614,0.4417,0.5633,0.6666,0.7691,0.9806,1.1994,1.4267,1.6605],"touch_300_V":[0.0065,0.0124,0.0925,0.2261,0.382,0.4871,0.5765,0.6651,0.8481,1.0373,1.2338,1.436],"current_300_mA":[0.022,0.041,0.308,0.754,1.273,1.624,1.922,2.217,2.827,3.458,4.113,4.787]},"DryBase_G_CuGrid3ft_Conc":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":37.361,"V_pool_coupled_RMS_V":2.9747,"touch_20k_V":[0.0029,0.003,0.0003,0.0003,0.0003,0.007,0.0927,0.2059,0.4358,0.6664,0.8962,1.122],"touch_300_V":[0.0026,0.0027,0.0003,0.0003,0.0003,0.0062,0.0826,0.1834,0.3882,0.5937,0.7984,0.9996],"current_300_mA":[0.009,0.009,0.001,0.001,0.001,0.021,0.275,0.611,1.294,1.979,2.661,3.332]},"DryBase_G_PaverSubGrid3ft":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":44.228,"V_pool_coupled_RMS_V":2.9956,"touch_20k_V":[0.0001,0.0,0.0065,0.0193,0.0466,0.1122,0.2384,0.3911,0.6984,0.985,1.2613,1.5367],"touch_300_V":[0.0001,0.0,0.0056,0.0168,0.0407,0.098,0.2082,0.3416,0.61,0.8603,1.1017,1.3422],"current_300_mA":[0.0,0.0,0.019,0.056,0.136,0.327,0.694,1.139,2.033,2.868,3.672,4.474]},"DryBase_G_RebarGrid3ft":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":37.361,"V_pool_coupled_RMS_V":2.9747,"touch_20k_V":[0.0029,0.003,0.0003,0.0003,0.0003,0.007,0.0927,0.2059,0.4358,0.6664,0.8962,1.122],"touch_300_V":[0.0026,0.0027,0.0003,0.0003,0.0003,0.0062,0.0826,0.1834,0.3882,0.5937,0.7984,0.9996],"current_300_mA":[0.009,0.009,0.001,0.001,0.001,0.021,0.275,0.611,1.294,1.979,2.661,3.332]},"DryBase_G_FullSlabWWMBond":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":24.004,"V_pool_coupled_RMS_V":2.9047,"touch_20k_V":[0.0007,0.0007,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.005],"touch_300_V":[0.0007,0.0007,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0046],"current_300_mA":[0.002,0.002,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.015]},"DryBase_G_FullSlabWWMUnb":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":28.186,"V_pool_coupled_RMS_V":2.9329,"touch_20k_V":[0.076,0.1942,0.4971,0.4973,0.4973,0.4973,0.4973,0.4973,0.4973,0.4973,0.4973,0.5008],"touch_300_V":[0.0695,0.1778,0.455,0.4552,0.4552,0.4552,0.4552,0.4552,0.4552,0.4552,0.4552,0.4585],"current_300_mA":[0.232,0.593,1.517,1.517,1.517,1.517,1.517,1.517,1.517,1.517,1.517,1.528]},"LowMoist_P_RingOnly_8AWG":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":141.581,"V_pool_coupled_RMS_V":3.0804,"touch_20k_V":[2.1283,1.9335,1.7227,1.8936,2.4219,2.6745,2.793,2.8528,2.9128,2.9422,2.9639,2.9839],"touch_300_V":[1.4562,1.3228,1.1786,1.2956,1.657,1.8299,1.911,1.9519,1.9929,2.013,2.0278,2.0415],"current_300_mA":[4.854,4.409,3.929,4.319,5.523,6.1,6.37,6.506,6.643,6.71,6.759,6.805]},"LowMoist_P_CuGrid3ft_Conc":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":38.59,"V_pool_coupled_RMS_V":2.9789,"touch_20k_V":[1.8219,0.017,0.0,0.0,0.0,0.0169,0.2162,0.4794,1.0146,1.5528,2.0911,2.6273],"touch_300_V":[1.6174,0.0151,0.0,0.0,0.0,0.015,0.192,0.4256,0.9007,1.3785,1.8563,2.3323],"current_300_mA":[5.391,0.05,0.0,0.0,0.0,0.05,0.64,1.419,3.002,4.595,6.188,7.774]},"LowMoist_P_PaverSubGrid3ft":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":10.185,"V_pool_coupled_RMS_V":2.6922,"touch_20k_V":[0.0039,0.0108,0.0141,0.0304,0.0692,0.1651,0.3463,0.5575,0.9479,1.2573,1.5178,1.7638],"touch_300_V":[0.0038,0.0104,0.0136,0.0294,0.067,0.1597,0.3351,0.5395,0.9173,1.2166,1.4687,1.7067],"current_300_mA":[0.013,0.035,0.045,0.098,0.223,0.532,1.117,1.798,3.058,4.055,4.896,5.689]},"LowMoist_P_RebarGrid3ft":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":38.589,"V_pool_coupled_RMS_V":2.9789,"touch_20k_V":[1.8219,0.017,0.0,0.0,0.0,0.0169,0.2162,0.4794,1.0146,1.5528,2.0911,2.6273],"touch_300_V":[1.6174,0.0151,0.0,0.0,0.0,0.015,0.192,0.4256,0.9007,1.3785,1.8563,2.3323],"current_300_mA":[5.391,0.05,0.0,0.0,0.0,0.05,0.64,1.419,3.002,4.595,6.188,7.774]},"LowMoist_P_FullSlabWWMBond":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":4.195,"V_pool_coupled_RMS_V":2.3525,"touch_20k_V":[0.3301,0.0031,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0136],"touch_300_V":[0.3256,0.003,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0134],"current_300_mA":[1.085,0.01,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.045]},"LowMoist_P_FullSlabWWMUnb":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":16.092,"V_pool_coupled_RMS_V":2.8194,"touch_20k_V":[1.695,2.1014,2.1019,2.1019,2.1019,2.1019,2.1019,2.1019,2.1019,2.1019,2.1019,2.1054],"touch_300_V":[1.61,1.996,1.9965,1.9965,1.9965,1.9965,1.9965,1.9965,1.9965,1.9965,1.9965,1.9998],"current_300_mA":[5.367,6.653,6.655,6.655,6.655,6.655,6.655,6.655,6.655,6.655,6.655,6.666]},"LowMoist_G_RingOnly_8AWG":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":8.048,"V_pool_coupled_RMS_V":2.6138,"touch_20k_V":[0.033,0.0482,0.1403,0.3064,0.4973,0.6087,0.6956,0.7814,0.961,1.1469,1.3401,1.5415],"touch_300_V":[0.0322,0.047,0.1366,0.2985,0.4845,0.5931,0.6777,0.7613,0.9362,1.1174,1.3056,1.5018],"current_300_mA":[0.107,0.157,0.455,0.995,1.615,1.977,2.259,2.538,3.121,3.725,4.352,5.006]},"LowMoist_G_CuGrid3ft_Conc":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":7.527,"V_pool_coupled_RMS_V":2.59,"touch_20k_V":[0.0254,0.0264,0.0025,0.0026,0.0026,0.0066,0.1137,0.2552,0.5428,0.8315,1.1198,1.4067],"touch_300_V":[0.0248,0.0258,0.0025,0.0025,0.0025,0.0064,0.111,0.249,0.5297,0.8115,1.0928,1.3728],"current_300_mA":[0.083,0.086,0.008,0.008,0.008,0.021,0.37,0.83,1.766,2.705,3.643,4.576]},"LowMoist_G_PaverSubGrid3ft":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":7.334,"V_pool_coupled_RMS_V":2.5805,"touch_20k_V":[0.0014,0.0018,0.004,0.0157,0.0408,0.1013,0.2178,0.3612,0.65,0.9106,1.1554,1.4001],"touch_300_V":[0.0014,0.0018,0.0039,0.0153,0.0399,0.0989,0.2126,0.3527,0.6347,0.8891,1.1282,1.3672],"current_300_mA":[0.005,0.006,0.013,0.051,0.133,0.33,0.709,1.176,2.116,2.964,3.761,4.557]},"LowMoist_G_RebarGrid3ft":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":7.527,"V_pool_coupled_RMS_V":2.59,"touch_20k_V":[0.0254,0.0264,0.0025,0.0026,0.0026,0.0066,0.1137,0.2552,0.5428,0.8315,1.1198,1.4067],"touch_300_V":[0.0248,0.0258,0.0025,0.0025,0.0025,0.0064,0.111,0.249,0.5297,0.8115,1.0928,1.3728],"current_300_mA":[0.083,0.086,0.008,0.008,0.008,0.021,0.37,0.83,1.766,2.705,3.643,4.576]},"LowMoist_G_FullSlabWWMBond":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":4.017,"V_pool_coupled_RMS_V":2.3329,"touch_20k_V":[0.0063,0.0065,0.0012,0.0012,0.0012,0.0012,0.0012,0.0012,0.0012,0.0012,0.0012,0.0102],"touch_300_V":[0.0062,0.0064,0.0012,0.0012,0.0012,0.0012,0.0012,0.0012,0.0012,0.0012,0.0012,0.01],"current_300_mA":[0.021,0.021,0.004,0.004,0.004,0.004,0.004,0.004,0.004,0.004,0.004,0.033]},"LowMoist_G_FullSlabWWMUnb":{"dists_ft":[0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0,5.0,6.0,7.0,8.0],"R_pool_ohm":5.921,"V_pool_coupled_RMS_V":2.4988,"touch_20k_V":[0.1539,0.3705,0.947,0.9475,0.9475,0.9475,0.9475,0.9475,0.9475,0.9475,0.9475,0.9521],"touch_300_V":[0.1509,0.3635,0.929,0.9294,0.9294,0.9294,0.9294,0.9294,0.9294,0.9294,0.9294,0.9339],"current_300_mA":[0.503,1.212,3.097,3.098,3.098,3.098,3.098,3.098,3.098,3.098,3.098,3.113]}}};
@@ -573,6 +584,22 @@ function neighSample(kind,x,y){
   const a=g.v[j][i], b=g.v[j][i+1], c=g.v[j+1][i], d=g.v[j+1][i+1];
   return (a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+d*tx)*ty;
 }
+function lookupTouchScale(Rr){
+  const L = window.__lookupResult;
+  if(!L || !L.row || L.belowNoise) return 0;
+  const meter = Math.abs(Number(L.meter_V != null ? L.meter_V : L.row.meter_20k_V));
+  return isFinite(meter) ? meter : 0;
+}
+function waterSurfaceDelta(Rr, x, y){
+  const d = poolDist(x, y);
+  if(d < 0) return 0;
+  const lookup = lookupTouchScale(Rr);
+  const at3 = Math.abs(Rr.touchOC(3));
+  if(!(lookup > 0) || !(at3 > 1e-9)) return 0;
+  const shape = d >= 3 ? 1 : Math.min(1, Math.max(0, Math.abs(Rr.touchOC(d)) / at3));
+  const u = 1 - shape;
+  return lookup * (1 - u);
+}
 function surfaceV(Rr,x,y){
   const d=poolDist(x,y);
   if(d<0) return Rr.Vwater;
@@ -605,6 +632,43 @@ function surfaceV(Rr,x,y){
 }
 const STOPS=[[0,[21,101,168]],[0.15,[43,159,217]],[0.30,[111,212,232]],[0.48,[253,230,138]],[0.66,[251,191,36]],[0.80,[249,115,22]],[0.92,[220,38,38]],[1,[136,19,55]]];
 function cmap(t){ t=Math.max(0,Math.min(1,t)); for(let i=1;i<STOPS.length;i++){ if(t<=STOPS[i][0]){ const a=STOPS[i-1],b=STOPS[i]; const f=(t-a[0])/(b[0]-a[0]); return [0,1,2].map(k=>Math.round(a[1][k]+f*(b[1][k]-a[1][k]))); } } return STOPS[STOPS.length-1][1]; }
+function mixRgb(a,b,f){ return [0,1,2].map(k=>Math.round(a[k]+(b[k]-a[k])*f)); }
+function heatPaint(v, mA){
+  const volts=Math.abs(Number(v)||0);
+  const current=Math.abs(Number(mA)||0);
+  if(volts>=20) return {band:"stop", rgb:[127,29,29]};
+  if(current>4){
+    const t=Math.max(0, Math.min(1, (current-4)/6));
+    if(t<=0) return {band:"yellow", rgb:[250,204,21]};
+    if(t<0.5) return {band:"yellow", rgb:mixRgb([250,204,21],[249,115,22], t/0.5)};
+    if(t<1) return {band:"orange", rgb:mixRgb([249,115,22],[220,38,38], (t-0.5)/0.5)};
+    return {band:"red", rgb:[220,38,38]};
+  }
+  if(volts>1) return {band:"red", rgb:[220,38,38]};
+  if(volts>0.5) return {band:"amber", rgb:[242,183,5]};
+  return {band:"cool", rgb:[43,159,217]};
+}
+function pointMilliamp(volts, row){
+  const v=Math.abs(Number(volts)||0);
+  if(!row) return 0;
+  const voc=Math.abs(Number(row.Voc_V));
+  const mA=Number(row.mA_p5);
+  if(isFinite(voc) && voc>1e-9 && isFinite(mA)) return v*mA/voc;
+  const rb=Number(row.Rbody_p5_ohm), rc=Number(row.Rcontact_p5_ohm);
+  if(isFinite(rb) && isFinite(rc) && (rb+rc)>0) return v*1000/(rb+rc);
+  return 0;
+}
+function activeTouchRow(){
+  const L=window.__lookupResult;
+  return L && L.row ? L.row : null;
+}
+function voltageColor(v, mA){
+  const current = (mA===undefined) ? pointMilliamp(v, activeTouchRow()) : mA;
+  return heatPaint(v, current).rgb;
+}
+function voltageFill(v, mA){ const c=voltageColor(v, mA); return "rgb("+c[0]+","+c[1]+","+c[2]+")"; }
+window.__heatPaint = heatPaint;
+window.__pointMilliamp = pointMilliamp;
 const topC=$("top"), secC=$("sec");
 const XMIN=-46, XMAX=62, YMIN=-40, YMAX=40; // ft, buffer is -y (down)
 const PADL=58, PADT=40, LEGH=150;
@@ -621,7 +685,8 @@ function setupTop(){
 function sx(x){return view.ox+(x-XMIN)*view.s;}
 function sy(y){return view.oy+(YMAX-y)*view.s;}
 function buildField(Rr){
-  const key=JSON.stringify([state.pool,state.bond,state.deck,state.water,state.scn,state.season,state.nb,state.cust,state.custKind]);
+  const L = window.__lookupResult || {};
+  const key=JSON.stringify([state.pool,state.bond,state.deck,state.water,state.scn,state.season,state.nb,state.cust,state.custKind,L.case,L.meter_V,L.Voc_V,L.scale]);
   if(key===fieldKey && field) return;
   fieldKey=key;
   const nx=216, ny=160;
@@ -633,7 +698,7 @@ function buildField(Rr){
     for(let i=0;i<nx;i++){
       const x=XMIN+(i+0.5)/nx*(XMAX-XMIN);
       const v=surfaceV(Rr,x,y);
-      const dv=Math.abs(Rr.Vwater-v);
+      const dv=waterSurfaceDelta(Rr,x,y);
       arr[j*nx+i]=v; if(v>mx) mx=v;
       darr[j*nx+i]=dv; if(dv>dmx) dmx=dv;
     }
@@ -641,7 +706,8 @@ function buildField(Rr){
   vmax=Math.max(dmx, Rr.Vwater, 0.05);
   const off=document.createElement("canvas"); off.width=nx; off.height=ny;
   const oc=off.getContext("2d"); const img=oc.createImageData(nx,ny);
-  for(let k=0;k<nx*ny;k++){ const c=cmap(darr[k]/vmax); img.data[4*k]=c[0]; img.data[4*k+1]=c[1]; img.data[4*k+2]=c[2]; img.data[4*k+3]=255; }
+  const touchRow=activeTouchRow();
+  for(let k=0;k<nx*ny;k++){ const c=voltageColor(darr[k], pointMilliamp(darr[k], touchRow)); img.data[4*k]=c[0]; img.data[4*k+1]=c[1]; img.data[4*k+2]=c[2]; img.data[4*k+3]=255; }
   oc.putImageData(img,0,0);
   field={arr:arr,darr:darr,nx:nx,ny:ny,off:off};
 }
@@ -680,9 +746,22 @@ function stepParticles(dt){
   }
 }
 
+function drawSteelRevisionMap(canvas){
+  const c=canvas.getContext("2d");
+  c.fillStyle="#d5dbe3"; c.fillRect(0,0,canvas.width,canvas.height);
+  c.fillStyle="#5b6675"; c.font="700 28px Segoe UI, Arial"; c.textAlign="center"; c.textBaseline="middle";
+  c.fillText("under revision", canvas.width/2, canvas.height/2);
+  drawReferenceOverlay(canvas);
+}
 function drawTop(Rr){
   if(typeof window.__drawFaultMap === "function" && window.__drawFaultMap()) return;
   const c=topC.getContext("2d"); const W=topC.width,H=topC.height;
+  if(Rr && Rr.steelRevision){
+    setupTop();
+    drawSteelRevisionMap(topC);
+    window.__topMap = { solved: false, reference: true, steelRevision: true, gray: true, touch: null, waterLabel: "under revision" };
+    return;
+  }
   setupTop(); buildField(Rr);
   c.fillStyle="#ffffff"; c.fillRect(0,0,W,H);
   c.imageSmoothingEnabled=true;
@@ -755,7 +834,8 @@ function drawTop(Rr){
   if(state.rail) label(c,"Unbonded rail", sx(-Lx-2.1)-8, sy(0), {size:16,align:"right",color:"#b3261e",bold:true});
   // 3 ft marker on +y deck
   c.fillStyle="#111"; c.beginPath(); c.arc(sx(6), sy(Ly+3), 4.5, 0, Math.PI*2); c.fill();
-  const touchLabel = Rr.lookupSolved ? ((Rr.belowNoise ? "0 V · below solver noise (U)" : (fmt(Rr.t3_20k,4)+" V (20 k\u03A9)"))) : "Not solved for this combination";
+  const touchMA = (Rr.lookup && Rr.lookup.mA_p5 != null) ? (" · "+fmt(Rr.lookup.mA_p5,4)+" mA") : "";
+  const touchLabel = Rr.lookupSolved ? ((Rr.belowNoise ? "0 V · below solver noise (U)" : (fmt(Rr.t3_20k,4)+" V (20 k\u03A9)"+touchMA))) : "Not solved for this combination";
   label(c,"3 ft touch station: "+touchLabel, sx(6)+10, sy(Ly+(state.bond==="ring"?1.75:3.0))-12, {size:16,align:"left"});
 
   // axes ticks
@@ -771,11 +851,12 @@ function drawTop(Rr){
   const lx=view.ox, lw=Math.min(500, view.w*0.50), lh=18;
   const ly=mb+72;
   c.fillStyle="#1b2430"; c.textAlign="left"; c.textBaseline="top"; c.font="600 16px Segoe UI, Arial";
-  c.fillText("Illustrative field shape only, not a result · normalized so the touch point equals the lookup touch value", lx, mb+48);
-  for(let i=0;i<lw;i++){ const col=cmap(i/lw); c.fillStyle="rgb("+col[0]+","+col[1]+","+col[2]+")"; c.fillRect(lx+i, ly, 1.2, lh); }
+  c.fillText("Illustrative field shape only, not a result · cool ≤ 0.5 V and ≤ 4 mA · amber ≤ 1 V · yellow above 4 mA · red by 10 mA · dark red ≥ 20 V", lx, mb+48);
+  const legendBands=[[0.4,3.9,"cool"],[0.75,3.9,"amber"],[0.2,4.1,"4 mA"],[0.2,10,"10 mA"],[20,0,"≥ 20 V"]];
+  legendBands.forEach(function(b,i){ c.fillStyle=voltageFill(b[0], b[1]); c.fillRect(lx+i*(lw/5), ly, lw/5, lh); });
   c.strokeStyle="#334"; c.lineWidth=1; c.strokeRect(lx,ly,lw,lh);
-  c.fillStyle="#1b2430"; c.font="15px Segoe UI, Arial"; c.textAlign="center"; c.textBaseline="top";
-  for(let k=0;k<=5;k++){ const v=vmax*k/5; c.fillText(fmt(v,2), lx+lw*k/5, ly+lh+5); }
+  c.fillStyle="#1b2430"; c.font="14px Segoe UI, Arial"; c.textAlign="center"; c.textBaseline="top";
+  ["≤ 0.5 V","≤ 1 V","4 mA","10 mA","≥ 20 V"].forEach(function(txt,i){ c.fillText(txt, lx+(i+0.5)*(lw/5), ly+lh+5); });
   // legend symbols, single row beside the color bar
   let gx=lx+lw+56; const gy=ly+lh/2;
   c.font="15px Segoe UI, Arial"; c.textBaseline="middle"; c.textAlign="left";
@@ -795,8 +876,10 @@ function drawTop(Rr){
     c.beginPath(); c.moveTo(hx-12,hy); c.lineTo(hx+12,hy); c.moveTo(hx,hy-12); c.lineTo(hx,hy+12); c.stroke();
   }
   $("topTag").textContent=SCN[state.scn].label+" \u00B7 "+BONDS[state.bond];
-  if(Rr.lookupSolved === false) drawNotSolvedOverlay(topC);
-  window.__topMap = { solved: Rr.lookupSolved !== false, belowNoise: !!Rr.belowNoise, touch: Rr.lookupSolved ? Rr.t3_20k : null, waterLabel: "illustrative field shape only, not a result" };
+  if(Rr.steelRevision) drawReferenceOverlay(topC);
+  else if(Rr.lookupSolved === false) drawNotSolvedOverlay(topC);
+  else if(Rr.reference) drawReferenceOverlay(topC);
+  window.__topMap = { solved: Rr.lookupSolved !== false, reference: !!Rr.reference, steelRevision: !!Rr.steelRevision, belowNoise: !!Rr.belowNoise, touch: Rr.lookupSolved ? Rr.t3_20k : null, waterLabel: "illustrative field shape only, not a result" };
 }
 
 function drawContours(c){
@@ -823,7 +906,34 @@ function drawContours(c){
 /* ---------- cross-section ---------- */
 const secArrows=[];
 function initSec(){ secArrows.length=0; for(let i=0;i<46;i++) secArrows.push({u:Math.random(), lane:Math.random()}); }
+function poolNamedByLookup(row){
+  const text=String((row && (row.description || "")) || "").toLowerCase();
+  if(/polymer/.test(text)) return "P";
+  if(/fiberglass/.test(text)) return "F";
+  if(/steel/.test(text)) return "S";
+  if(/gunite|shotcrete/.test(text)) return "G";
+  return "";
+}
+function cutawayPool(){
+  const checked=document.querySelector('input[name=pool]:checked');
+  const radio=checked ? checked.value : state.pool;
+  const L=window.__lookupResult;
+  if(L && L.row && L.status!=="not_solved" && !L.reference){
+    const named=poolNamedByLookup(L.row);
+    if(named) return named;
+  }
+  return radio || state.pool || "G";
+}
 function drawSection(Rr){
+  if(Rr && Rr.steelRevision){
+    drawSteelRevisionMap(secC);
+    $("secTag").textContent = "Steel-Wall Vinyl Liner · under revision";
+    window.__sectionPool = "S";
+    window.__sectionShell = "under revision";
+    return;
+  }
+  const pool=cutawayPool();
+  state.pool=pool;
   const c=secC.getContext("2d"); const W=secC.width, H=secC.height;
   c.fillStyle="#ffffff"; c.fillRect(0,0,W,H);
   const L=70, Rt=W-40, T=226, B=H-150; // extra top headroom for the neighbor-rod label
@@ -841,14 +951,14 @@ function drawSection(Rr){
   ];
   for(const l of layers){ c.fillStyle=l.col; c.fillRect(L,Z(l.z0),Rt-L,Z(l.z1)-Z(l.z0)); }
   // pool excavation: water from x=-24 to 0, depth to -4.3 ft, shell
-  const shellIns = (state.pool==="P"||state.pool==="F");
+  const shellIns = (pool==="P"||pool==="F");
   c.fillStyle= shellIns?"#e8e2d0":"#b9b3a6";
   c.fillRect(X(xf0),Z(0),X(0.5)-X(xf0),Z(-5)-Z(0));
   c.fillStyle= state.water==="salt"?"#3aa7c9":"#49b8dc";
   c.fillRect(X(xf0),Z(-0.33),X(0)-X(xf0),Z(-4.3)-Z(-0.33));
-  if(state.pool==="S"||state.pool==="P"){ c.fillStyle="#f4f1e8"; c.fillRect(X(0)-4,Z(-0.33),4,Z(-4.3)-Z(-0.33)); c.fillRect(X(xf0),Z(-4.3),X(0)-X(xf0),4); }
-  if(state.pool==="S"){ c.fillStyle="#7d8794"; c.fillRect(X(0),Z(0),X(0.5)-X(0),Z(-4.6)-Z(0)); }
-  if(state.pool==="G"){ c.strokeStyle="#5a4636"; c.lineWidth=2; for(let z=-0.6; z>-4.6; z-=0.8){ c.beginPath(); c.moveTo(X(0.05),Z(z)); c.lineTo(X(0.45),Z(z)); c.stroke(); } }
+  if(pool==="S"||pool==="P"){ c.fillStyle="#f4f1e8"; c.fillRect(X(0)-4,Z(-0.33),4,Z(-4.3)-Z(-0.33)); c.fillRect(X(xf0),Z(-4.3),X(0)-X(xf0),4); }
+  if(pool==="S"){ c.fillStyle="#7d8794"; c.fillRect(X(0),Z(0),X(0.5)-X(0),Z(-4.6)-Z(0)); }
+  if(pool==="G"){ c.strokeStyle="#5a4636"; c.lineWidth=2; for(let z=-0.6; z>-4.6; z-=0.8){ c.beginPath(); c.moveTo(X(0.05),Z(z)); c.lineTo(X(0.45),Z(z)); c.stroke(); } }
   // deck
   c.fillStyle= state.deck==="paver"?"#c9b08a":"#cfcfcf";
   c.fillRect(X(0.5),Z(0.0),X(8.5)-X(0.5),Z(-0.33)-Z(0));
@@ -967,8 +1077,12 @@ function drawSection(Rr){
   for(let z=0; z>=-15; z-=5){ c.fillText(String(-z), L-6, Z(z)); }
   c.save(); c.translate(18,(T+B)/2); c.rotate(-Math.PI/2); c.textAlign="center"; c.fillText("Depth (ft)",0,0); c.restore();
   c.strokeStyle="#334"; c.lineWidth=1.5; c.strokeRect(L,T-214,Rt-L,B-T+214);
-  $("secTag").textContent = POOLS[state.pool]+" \u00B7 "+(touchRail?"hand on unbonded rail":"hand in water, feet on deck");
-  if(Rr.lookupSolved === false) drawNotSolvedOverlay(secC);
+  $("secTag").textContent = POOLS[pool]+" \u00B7 "+(touchRail?"hand on unbonded rail":"hand in water, feet on deck");
+  window.__sectionPool = pool;
+  window.__sectionShell = shellIns ? "Insulating shell" : "Conductive shell";
+  if(Rr.steelRevision) drawReferenceOverlay(secC);
+  else if(Rr.lookupSolved === false) drawNotSolvedOverlay(secC);
+  else if(Rr.reference) drawReferenceOverlay(secC);
 }
 /* ---------- readouts ---------- */
 function kpi(t,v,s,cls){ return '<div class="kpi '+(cls||'')+'"><div class="t">'+t+'</div><div class="v">'+v+'</div><div class="s">'+s+'</div></div>'; }
@@ -976,11 +1090,40 @@ function lookupNow(){
   if(window.__lookupResult) return window.__lookupResult;
   return null;
 }
+function steelWallSelected(){
+  const el = document.querySelector('input[name=pool]:checked');
+  return !!(el && el.value === "S");
+}
+const STEEL_BANNER = "Steel-wall results under revision - steel wall being re-modeled as bonded metal; values shown are not valid for decisions.";
 function updateReadouts(Rr){
   const L = lookupNow();
   let h="";
-  if(!L || L.status === "not_solved"){
-    h+=kpi("Lookup touch readout", "Not solved for this combination", "DRAFT lookup has no solved row for the current controls");
+  const steelBan = document.getElementById("steelBan");
+  if(steelBan){
+    if(steelWallSelected()){ steelBan.hidden = false; steelBan.textContent = STEEL_BANNER; }
+    else { steelBan.hidden = true; steelBan.textContent = ""; }
+  }
+  const ban = document.getElementById("referenceBan");
+  if(ban){
+    if(L && L.reference && !steelWallSelected()){ ban.hidden = false; ban.innerHTML = "<b>"+L.message+"</b><br>"+(L.note||"Values are for reference, not a result."); }
+    else { ban.hidden = true; ban.textContent = ""; }
+  }
+  const snap = document.getElementById("refSnapNote");
+  if(snap){
+    if(L && L.refNote){ snap.hidden = false; snap.textContent = L.refNote; }
+    else if(!snap.textContent){ snap.hidden = true; }
+  }
+  if(steelWallSelected()){
+    h+=kpi("Lookup touch readout", "No valid steel-wall result yet", STEEL_BANNER);
+    h+=kpi("Meter reading", "No valid steel-wall result yet", "Values shown are not valid for decisions");
+    h+=kpi("Body current", "No valid steel-wall result yet", "Steel wall is being re-modeled as bonded metal");
+    $("kpis").innerHTML=h;
+    $("kpis").removeAttribute("data-meter");
+    $("kpis").setAttribute("data-case", "");
+    const touch = document.getElementById("touchReadout");
+    if(touch) touch.innerHTML = "<div class=\"steelban\"><b>"+STEEL_BANNER+"</b><br>No valid steel-wall result yet</div>";
+  } else if(!L || L.status === "not_solved" || !L.row){
+    h+=kpi("Lookup touch readout", (L && L.message) || "Not solved for these exact conditions", "DRAFT lookup has no solved row for the current controls");
     $("kpis").innerHTML=h;
   } else if(L.belowNoise){
     h+=kpi("Meter reading", fmt(L.meter_V,3)+" V", "below solver noise (U)<br>"+L.case);
@@ -1010,7 +1153,7 @@ function updateReadouts(Rr){
     g.className="galv off";
     g.innerHTML="Galvanic Cu&ndash;Steel DC module: active only for Salt Water + Steel-Wall Vinyl Liner.";
   }
-  $("notes").innerHTML="<b>DRAFT lookup readout.</b> Summary cards and the heat-map scale use the same checked lookup row as the touch panel. Combinations with no solved row show Not solved for this combination. Changing geometry, shell, deck or soil needs a new solve; only the NEV amplitude is scaled.";
+  $("notes").innerHTML="<b>DRAFT lookup readout.</b> Summary cards and the heat-map scale use the same checked lookup row as the touch panel. Combinations with no solved row show the nearest solved reference case, labeled as reference and not a result. Changing geometry, shell, deck or soil needs a new solve; only the NEV amplitude is scaled.";
 }
 
 /* ---------- interaction ---------- */
@@ -1050,12 +1193,21 @@ function lookupSag(L){
 function applyLookupScale(Rr){
   const L = window.__lookupResult;
   Rr.lookup = L;
-  if(!L || L.status === "not_solved"){
-    Rr.lookupSolved = false;
+  if(steelWallSelected()){
+    Rr.steelRevision = true;
+    Rr.reference = true;
+    Rr.lookupSolved = !!(L && L.row);
     Rr.belowNoise = false;
     return Rr;
   }
+  if(!L || L.status === "not_solved" || !L.row){
+    Rr.lookupSolved = false;
+    Rr.belowNoise = false;
+    Rr.reference = false;
+    return Rr;
+  }
   Rr.lookupSolved = true;
+  Rr.reference = !!L.reference;
   Rr.belowNoise = !!L.belowNoise;
   const meter20 = L.belowNoise ? 0 : (L.row.meter_20k_V * (L.scale || 1));
   const meter300 = L.belowNoise ? 0 : (L.row.meter_300ohm_V * (L.scale || 1));
@@ -1103,6 +1255,21 @@ function lookupRailMeter(){
   };
   const hit = R.mapCase(c);
   return hit && hit.status !== "not_solved" ? hit : null;
+}
+function drawReferenceOverlay(canvas){
+  const c = canvas.getContext("2d");
+  c.save();
+  c.strokeStyle = "rgba(122,86,0,0.95)";
+  c.lineWidth = 6;
+  c.setLineDash([14,8]);
+  c.strokeRect(8, 8, canvas.width-16, canvas.height-16);
+  c.setLineDash([]);
+  c.strokeStyle = "rgba(122,86,0,0.45)";
+  c.lineWidth = 2;
+  for(let x=-canvas.height; x<canvas.width; x+=18){
+    c.beginPath(); c.moveTo(x,0); c.lineTo(x+canvas.height, canvas.height); c.stroke();
+  }
+  c.restore();
 }
 function drawNotSolvedOverlay(canvas){
   const c = canvas.getContext("2d");
@@ -1174,22 +1341,25 @@ $("png").addEventListener("click", ()=>{
 
 function updateProbe(){
   if(!hover||!current) return;
+  if(current.steelRevision){ $("probe").textContent = "under revision"; return; }
   if(current.lookupSolved === false){ $("probe").textContent = "Not solved for this combination"; return; }
   const d=poolDist(hover.x,hover.y);
   const vs=fieldAt(hover.x,hover.y);
   if(d<0){ $("probe").textContent = "Probe: pool water · illustrative field shape only, not a result"; return; }
+  const vt=waterSurfaceDelta(current, hover.x, hover.y);
+  const mA=pointMilliamp(vt, activeTouchRow());
+  window.__probeSample = { d: d, volts: vt, mA: mA, band: heatPaint(vt, mA).band };
   if(Math.abs(d-3) <= 0.35){
-    const shown = current.belowNoise ? "0 V · below solver noise (U)" : (fmt(current.t3_20k,4)+" V (20 k\u03A9)");
-    $("probe").innerHTML = "Probe at 3 ft (0.91 m) from pool edge · lookup touch <b>"+shown+"</b>";
+    const shown = current.belowNoise ? "0 V · below solver noise (U)" : (fmt(vt,4)+" V");
+    $("probe").innerHTML = "Probe at 3 ft (0.91 m) from pool edge · |V_water − V_surface| <b>"+shown+"</b> · "+fmt(mA,4)+" mA";
     return;
   }
-  const vt=Math.abs(current.Vwater-vs);
   const e=0.5;
   const gx=(fieldAt(hover.x+e,hover.y)-fieldAt(hover.x-e,hover.y))/(2*e);
   const gy=(fieldAt(hover.x,hover.y+e)-fieldAt(hover.x,hover.y-e))/(2*e);
   const step=Math.hypot(gx,gy);
   const vt20=current.loaded(vt,20000);
-  $("probe").textContent = "Probe at "+fmt(d,1)+" ft ("+fmt(d*0.3048,2)+" m) from pool edge · illustrative field shape only, not a result";
+  $("probe").textContent = "Probe at "+fmt(d,1)+" ft ("+fmt(d*0.3048,2)+" m) from pool edge · |V_water − V_surface| "+fmt(vt,4)+" V · "+fmt(mA,4)+" mA";
 }
 topC.addEventListener("mousemove", ev=>{
   const r=topC.getBoundingClientRect();
@@ -2571,26 +2741,36 @@ function v6Panels(){
     const c = controls();
     const rail = c.rail;
     placeWrap.style.display = rail ? "none" : "block";
-    const poolRows = (data().rows||[]);
+    const preview = data().mapCase(Object.assign({}, c, { touchPoint: rail ? "floating_handrail" : "", touchPath: rail ? "in_water_hand_to_rail" : "" }));
+    const caseId = preview && preview.case;
+    const poolRows = (data().rows||[]).concat((data().batchRows && data().batchRows()) || []).filter(r => !caseId || r.case === caseId);
     const points = [];
     poolRows.forEach(r => { if(points.indexOf(r.point)<0) points.push(r.point); });
-    fillSelect(pointSel, points, POINT, true);
+    fillSelect(pointSel, points.length ? points : ["v5_point_3ft_from_water"], POINT, true);
+    if(!rail){ renderTouch.railPointSet = false; renderTouch.railPointLost = false; }
+    if(rail && renderTouch.railPointSet && points.indexOf("floating_handrail")<0) renderTouch.railPointLost = true;
+    if(rail && points.indexOf("floating_handrail")>=0 && (!renderTouch.railPointSet || renderTouch.railPointLost)){
+      pointSel.value = "floating_handrail";
+      renderTouch.railPointSet = true;
+      renderTouch.railPointLost = false;
+    }
     const paths = [];
     poolRows.filter(r => r.point===pointSel.value).forEach(r => { if(paths.indexOf(r.path)<0) paths.push(r.path); });
     fillSelect(pathSel, paths.length ? paths : ["water_to_deck_hand_on_deck"], PATH, true);
     c.touchPoint = pointSel.value;
     c.touchPath = pathSel.value;
     const result = data().mapCase(c);
-    if(!result || result.status === "not_solved"){
-      out.innerHTML = "<b>DRAFT.</b> Not solved for this combination"+(result && result.note ? "<br>"+result.note : "");
+    if(!result || result.status === "not_solved" || !result.row){
+      out.innerHTML = "<b>DRAFT.</b> "+(result && result.message ? result.message : "Not solved for these exact conditions");
       window.__lookupResult = result;
       return;
     }
     const row = result.row;
+    const refBan = result.reference ? "<div class=\"refban\"><b>"+result.message+"</b><br>"+(result.note||"Values are for reference, not a result.")+"</div>" : "";
     const tag = result.label ? " <b>"+result.label+"</b>" : "";
     window.__lookupResult = result;
     if(result.belowNoise){
-      out.innerHTML =
+      out.innerHTML = refBan +
         "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · "+(row.estimate_flag ? "flag "+row.estimate_flag : "handrail re-solve")+tag+"<br>"+
         "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
         "Meter reading: <b>"+result.meter_V+" V</b><br>"+
@@ -2601,7 +2781,7 @@ function v6Panels(){
         "Basis: "+data().basisText(row);
       return;
     }
-    out.innerHTML =
+    out.innerHTML = refBan +
       "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · "+(row.estimate_flag ? "flag "+row.estimate_flag : "handrail re-solve")+tag+"<br>"+
       "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
       "Meter reading on the "+(SHUNT[result.shunt]||result.shunt)+" shunt: <b>"+result.meter_V+" V</b>"+tag+"<br>"+
@@ -2832,22 +3012,23 @@ function v6Panels(){
     if(h.deck) checkRadio("deck", h.deck);
     if(h.water) checkRadio("water", h.water);
     const rail = document.getElementById("rail");
-    if(rail) rail.checked = h.rail === "1";
+    if(rail && h.rail !== "1") rail.checked = false;
     if(h.season){ const season = document.getElementById("season"); if(season) season.value = h.season; }
     const nev = finite(h.nev);
     if(nev !== null){
-      const bases = {ISO:3.12, H180:5.88, S1:2.17, S2:5.08, S4:0.26, S5:2.75};
-      let best = "ISO", bestD = Infinity;
-      Object.keys(bases).forEach(k => { const d = Math.abs(nev - bases[k]); if(d < bestD){ bestD = d; best = k; } });
-      let pick = best, pickV = bases[best];
-      Object.keys(bases).forEach(k => { if(bases[k] <= nev + 0.001 && (pickV > nev || bases[k] > pickV)){ pick = k; pickV = bases[k]; } });
-      checkRadio("scn", pick);
-      const extra = Math.max(0, Math.min(5, Math.round((nev - pickV) / 0.05) * 0.05));
-      const custKind = document.getElementById("custKind"); if(custKind) custKind.value = "nev";
-      const cust = document.getElementById("cust"); if(cust) cust.value = String(extra);
+      const note = document.getElementById("refSnapNote");
+      if(note){ note.hidden = false; note.textContent = "Measured water reading " + nev + " V is kept separate and does not change the model scenario."; }
     }
     const r1ft = finite(h.r1_ft);
-    if(r1ft !== null){ const ref = document.getElementById("ref"); if(ref) ref.value = String(Math.max(20, Math.min(100, Math.round(r1ft)))); }
+    if(r1ft !== null){
+      const ref = document.getElementById("ref");
+      if(ref) ref.value = "98";
+      const note = document.getElementById("refSnapNote");
+      if(note && Math.round(r1ft) !== 98){
+        note.hidden = false;
+        note.textContent = (note.textContent ? note.textContent + " " : "") + "Reference distance " + r1ft + " ft snapped to the solved 98 ft (29.9 m) reference.";
+      }
+    }
     if(typeof lastBond !== "undefined" && h.bond) lastBond = h.bond;
     if(typeof readInputs === "function") readInputs();
     if(typeof refresh === "function") refresh();
@@ -2858,7 +3039,7 @@ function v6Panels(){
       el.dispatchEvent(new Event("change", {bubbles:true}));
       return true;
     }
-    if(h.soil) setV4("v4soil", h.soil);
+    if(h.soil && h.soil_source !== "measured") setV4("v4soil", h.soil);
     if(h.shell === "P" || h.shell === "F") setV4("v4shell", "P");
     else if(h.shell === "G" || h.shell === "S") setV4("v4shell", "G");
     if(h.mit) setV4("v4mit", h.mit);
