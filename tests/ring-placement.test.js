@@ -21,8 +21,8 @@ function base(extra) {
   }, extra || {});
 }
 
-test('app version is 0.1.11-draft and lookup table has 105 DRAFT rows', () => {
-  assert.strictEqual(C.APP_VERSION, '0.1.11-draft');
+test('app version is 0.1.12-draft and lookup table has 105 DRAFT rows', () => {
+  assert.strictEqual(C.APP_VERSION, '0.1.12-draft');
   assert.strictEqual(R.status, 'DRAFT');
   assert.strictEqual(R.rows.length, 120);
 });
@@ -119,7 +119,7 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.match(sw, /fd-shell-0\.1\.11-draft-b6/);
+  assert.match(sw, /fd-shell-0\.1\.12-draft-b1/);
 });
 
 test('r1 table labels C08 floating rail solved and C15 Meets', () => {
