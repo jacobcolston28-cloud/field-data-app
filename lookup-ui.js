@@ -127,8 +127,24 @@
     window.__faultMap = null;
     if (!caseId) { if (out) out.textContent = ''; setWaterDeckWarn(0); return false; }
     if (!faultAllowed()) {
-      if (out) out.innerHTML = '<b>DRAFT.</b> Not solved for this combination';
-      window.__lookupResult = { status: 'not_solved', message: 'Not solved for this combination' };
+      const rows = faultRows(caseId);
+      const row = rows[0];
+      const c = controls();
+      const diffs = [];
+      if (c.soilZone !== 'GA-PIEDMONT') diffs.push('soil zone ' + (c.soilZone || 'blank'));
+      if (c.soilVariant !== '3-layer') diffs.push('soil layers ' + c.soilVariant);
+      if (c.scn !== 'ISO') diffs.push('scenario ' + c.scn);
+      const desc = row ? row.description : caseId;
+      const message = 'Not solved for these exact conditions - showing reference case ' + desc + ' (' + caseId + ')';
+      if (out) out.innerHTML = '<div class="refban"><b>' + message + '</b><br>Differs: ' + diffs.join('; ') + '. Values are for reference, not a result.</div>';
+      window.__lookupResult = row ? {
+        status: 'reference', reference: true, case: caseId, row: row, scale: 1,
+        message: message, note: 'Differs: ' + diffs.join('; ') + '. Values are for reference, not a result.',
+        meter_V: row.meter_20k_V, Voc_V: row.Voc_V, mA_p5: row.mA_p5, mA_p50: row.mA_p50,
+        Vbody_p5_V: row.Vbody_p5_V, Vbody_p50_V: row.Vbody_p50_V
+      } : { status: 'reference', reference: true, message: message, row: { description: caseId, meter_20k_V: 0 } };
+      window.__faultMap = row ? buildFaultMap(row, rows) : null;
+      if (window.__faultMap) window.__faultMap.reference = true;
       return true;
     }
     const rows = faultRows(caseId);
@@ -342,8 +358,9 @@
     });
     c.fillText('|V_water − V_surface| and body current · 4 mA line', lx + lw / 2, ly + 54);
     window.__faultLegend = '4 mA line · yellow above 4 mA · red by 10 mA · dark red at or above 20 V';
+    if (map.reference && typeof drawReferenceOverlay === 'function') drawReferenceOverlay(canvas);
     if ($('topTag')) $('topTag').textContent = 'WATER-TO-DECK · discrete lookup points';
-    window.__topMap = { solved: true, fault: true, waterLabel: 'discrete lookup points, not an interpolated field' };
+    window.__topMap = { solved: true, fault: true, reference: !!map.reference, waterLabel: 'discrete lookup points, not an interpolated field' };
     return true;
   };
 
@@ -440,6 +457,19 @@
       Rbody_p50_ohm: row.Rbody_p50_ohm
     };
     window.__eraFlags = { era: row.era_flag, nec: row.nec_2023, case: row.case };
+    const desc = String(row.description || '').toLowerCase();
+    const poolWord = { G: 'gunite', P: 'polymer', S: 'steel', F: 'fiberglass' }[controls().pool] || '';
+    const deckWord = controls().deck === 'paver' ? 'paver' : 'concrete';
+    const poolMismatch = poolWord && desc.indexOf(poolWord) < 0 && !(controls().pool === 'S' && /steel/.test(desc));
+    const deckMismatch = desc.indexOf('paver') >= 0 ? controls().deck !== 'paver' : (desc.indexOf('concrete') >= 0 && controls().deck !== 'concrete');
+    if (poolMismatch || deckMismatch) {
+      const message = 'Not solved for these exact conditions - showing reference case ' + row.description + ' (' + row.case + ')';
+      window.__lookupResult.reference = true;
+      window.__lookupResult.status = 'reference';
+      window.__lookupResult.message = message;
+      window.__lookupResult.note = 'Displayed case pool or deck differs from the selection. Values are for reference, not a result.';
+      if (out) out.innerHTML = '<div class="refban"><b>' + esc(message) + '</b><br>' + esc(window.__lookupResult.note) + '</div>' + out.innerHTML;
+    }
     return true;
   }
 
@@ -754,7 +784,8 @@
         window.__faultMap = null;
         setWaterDeckWarn(0);
         renderBatchPoints();
-        if (keepPoint && $('touchPoint') && [...$('touchPoint').options].some(o => o.value === keepPoint)) $('touchPoint').value = keepPoint;
+        const railChoseHandrail = !!($('rail') && $('rail').checked && $('touchPoint') && $('touchPoint').value === 'floating_handrail' && keepPoint && keepPoint !== 'floating_handrail');
+        if (!railChoseHandrail && keepPoint && $('touchPoint') && [...$('touchPoint').options].some(o => o.value === keepPoint)) $('touchPoint').value = keepPoint;
         renderBatchPoints();
         if (keepPath && $('touchPath') && [...$('touchPath').options].some(o => o.value === keepPath)) $('touchPath').value = keepPath;
         const R = self.FDRingPlacement;

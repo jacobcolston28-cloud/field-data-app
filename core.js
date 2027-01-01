@@ -1387,7 +1387,7 @@
     const sc = rho !== null && isFinite(rho) ? soilClassFor(rho) : { id: 'S1', soil: 'DryBase', season: 'typ' };
     if (sel.season === 'wet') { sc.soil = 'LowMoist'; sc.season = 'wet'; }
     else if (sel.season === 'dry') { sc.soil = 'DryBase'; sc.season = 'dry'; }
-    else if (sel.season === 'normal' && view && view.zone_id === 'GA-PIEDMONT') { sc.soil = 'DryBase'; sc.season = 'typ'; }
+    else { sc.soil = 'DryBase'; sc.season = 'typ'; }
     return {
       source: 'library',
       soil_ohm_ft: rho,

@@ -40,6 +40,8 @@
   #touchReadout details{margin-top:4px;font-size:11px;color:#3b4654}
   #waterDeckWarn{margin-top:6px;padding:6px 8px;border-radius:4px;background:#f8d0cd;color:#8f1212;font-weight:700}
   #waterDeckWarn[hidden]{display:none}
+  .refban{margin:8px 10px;padding:8px 10px;border-radius:4px;background:#fff3cd;color:#7a5600;font-weight:700}
+  .refban[hidden]{display:none}
   .soilbadge{display:inline-block;font-weight:700;font-size:11px;padding:1px 6px;border-radius:3px;margin:0 4px 4px 0}
   .soilbadge.draft{background:#f2b705;color:#1b2430}
   .soilbadge.strong{background:#d9f2e3;color:#146c36}
@@ -336,7 +338,7 @@
       <div id="buildEraReadout" class="hint"></div>
     </fieldset>
     <fieldset id="ringPlaceBox"><legend>2b &middot; Ring Placement &amp; Touch Readout (DRAFT)</legend>
-      <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values follow the page settings. Estimate rows are labeled estimate. NEV amplitude rescaling is labeled scaled. Other combinations show Not solved for this combination.</div>
+      <div class="hint"><b>DRAFT.</b> Field-meter and shock-current values follow the page settings. Estimate rows are labeled estimate. NEV amplitude rescaling is labeled scaled. Other combinations show: Not solved for these exact conditions - showing reference case, with the nearest solved row.</div>
       <div class="hint" id="flagLegend">Flag legend: S = solved, R = Richardson-extrapolated, E = estimate, U = below mesh noise, B = bounding only, F = fine-mesh check.</div>
       <div id="ringPlacementWrap">
         <label class="opt" for="ringPlacement">Ring placement</label>
@@ -419,6 +421,8 @@
       <div class="panel view"><h2>Animated Cross-Section Cutaway <span id="secTag"></span></h2><canvas id="sec" width="1340" height="1120"></canvas></div>
     </div>
     <div class="panel notes" id="notes"></div>
+    <div id="referenceBan" class="refban" hidden></div>
+    <div id="refSnapNote" class="hint" hidden></div>
   </section>
 </main>
 <div class="panel notes" id="assumptionsPanel" style="margin:10px"><b>Assumptions &amp; connections (DRAFT)</b><div id="assumptionsBody">Select a case to see the connections and impedances stated in the lookup packs.</div></div>
@@ -840,7 +844,8 @@ function drawTop(Rr){
   }
   $("topTag").textContent=SCN[state.scn].label+" \u00B7 "+BONDS[state.bond];
   if(Rr.lookupSolved === false) drawNotSolvedOverlay(topC);
-  window.__topMap = { solved: Rr.lookupSolved !== false, belowNoise: !!Rr.belowNoise, touch: Rr.lookupSolved ? Rr.t3_20k : null, waterLabel: "illustrative field shape only, not a result" };
+  else if(Rr.reference) drawReferenceOverlay(topC);
+  window.__topMap = { solved: Rr.lookupSolved !== false, reference: !!Rr.reference, belowNoise: !!Rr.belowNoise, touch: Rr.lookupSolved ? Rr.t3_20k : null, waterLabel: "illustrative field shape only, not a result" };
 }
 
 function drawContours(c){
@@ -879,7 +884,7 @@ function cutawayPool(){
   const checked=document.querySelector('input[name=pool]:checked');
   const radio=checked ? checked.value : state.pool;
   const L=window.__lookupResult;
-  if(L && L.row && L.status!=="not_solved"){
+  if(L && L.row && L.status!=="not_solved" && !L.reference){
     const named=poolNamedByLookup(L.row);
     if(named) return named;
   }
@@ -1035,6 +1040,7 @@ function drawSection(Rr){
   window.__sectionPool = pool;
   window.__sectionShell = shellIns ? "Insulating shell" : "Conductive shell";
   if(Rr.lookupSolved === false) drawNotSolvedOverlay(secC);
+  else if(Rr.reference) drawReferenceOverlay(secC);
 }
 /* ---------- readouts ---------- */
 function kpi(t,v,s,cls){ return '<div class="kpi '+(cls||'')+'"><div class="t">'+t+'</div><div class="v">'+v+'</div><div class="s">'+s+'</div></div>'; }
@@ -1045,8 +1051,18 @@ function lookupNow(){
 function updateReadouts(Rr){
   const L = lookupNow();
   let h="";
-  if(!L || L.status === "not_solved"){
-    h+=kpi("Lookup touch readout", "Not solved for this combination", "DRAFT lookup has no solved row for the current controls");
+  const ban = document.getElementById("referenceBan");
+  if(ban){
+    if(L && L.reference){ ban.hidden = false; ban.innerHTML = "<b>"+L.message+"</b><br>"+(L.note||"Values are for reference, not a result."); }
+    else { ban.hidden = true; ban.textContent = ""; }
+  }
+  const snap = document.getElementById("refSnapNote");
+  if(snap){
+    if(L && L.refNote){ snap.hidden = false; snap.textContent = L.refNote; }
+    else if(!snap.textContent){ snap.hidden = true; }
+  }
+  if(!L || L.status === "not_solved" || !L.row){
+    h+=kpi("Lookup touch readout", (L && L.message) || "Not solved for these exact conditions", "DRAFT lookup has no solved row for the current controls");
     $("kpis").innerHTML=h;
   } else if(L.belowNoise){
     h+=kpi("Meter reading", fmt(L.meter_V,3)+" V", "below solver noise (U)<br>"+L.case);
@@ -1076,7 +1092,7 @@ function updateReadouts(Rr){
     g.className="galv off";
     g.innerHTML="Galvanic Cu&ndash;Steel DC module: active only for Salt Water + Steel-Wall Vinyl Liner.";
   }
-  $("notes").innerHTML="<b>DRAFT lookup readout.</b> Summary cards and the heat-map scale use the same checked lookup row as the touch panel. Combinations with no solved row show Not solved for this combination. Changing geometry, shell, deck or soil needs a new solve; only the NEV amplitude is scaled.";
+  $("notes").innerHTML="<b>DRAFT lookup readout.</b> Summary cards and the heat-map scale use the same checked lookup row as the touch panel. Combinations with no solved row show the nearest solved reference case, labeled as reference and not a result. Changing geometry, shell, deck or soil needs a new solve; only the NEV amplitude is scaled.";
 }
 
 /* ---------- interaction ---------- */
@@ -1116,12 +1132,14 @@ function lookupSag(L){
 function applyLookupScale(Rr){
   const L = window.__lookupResult;
   Rr.lookup = L;
-  if(!L || L.status === "not_solved"){
+  if(!L || L.status === "not_solved" || !L.row){
     Rr.lookupSolved = false;
     Rr.belowNoise = false;
+    Rr.reference = false;
     return Rr;
   }
   Rr.lookupSolved = true;
+  Rr.reference = !!L.reference;
   Rr.belowNoise = !!L.belowNoise;
   const meter20 = L.belowNoise ? 0 : (L.row.meter_20k_V * (L.scale || 1));
   const meter300 = L.belowNoise ? 0 : (L.row.meter_300ohm_V * (L.scale || 1));
@@ -1169,6 +1187,21 @@ function lookupRailMeter(){
   };
   const hit = R.mapCase(c);
   return hit && hit.status !== "not_solved" ? hit : null;
+}
+function drawReferenceOverlay(canvas){
+  const c = canvas.getContext("2d");
+  c.save();
+  c.strokeStyle = "rgba(122,86,0,0.95)";
+  c.lineWidth = 6;
+  c.setLineDash([14,8]);
+  c.strokeRect(8, 8, canvas.width-16, canvas.height-16);
+  c.setLineDash([]);
+  c.strokeStyle = "rgba(122,86,0,0.45)";
+  c.lineWidth = 2;
+  for(let x=-canvas.height; x<canvas.width; x+=18){
+    c.beginPath(); c.moveTo(x,0); c.lineTo(x+canvas.height, canvas.height); c.stroke();
+  }
+  c.restore();
 }
 function drawNotSolvedOverlay(canvas){
   const c = canvas.getContext("2d");
@@ -2637,26 +2670,36 @@ function v6Panels(){
     const c = controls();
     const rail = c.rail;
     placeWrap.style.display = rail ? "none" : "block";
-    const poolRows = (data().rows||[]);
+    const preview = data().mapCase(Object.assign({}, c, { touchPoint: rail ? "floating_handrail" : "", touchPath: rail ? "in_water_hand_to_rail" : "" }));
+    const caseId = preview && preview.case;
+    const poolRows = (data().rows||[]).concat((data().batchRows && data().batchRows()) || []).filter(r => !caseId || r.case === caseId);
     const points = [];
     poolRows.forEach(r => { if(points.indexOf(r.point)<0) points.push(r.point); });
-    fillSelect(pointSel, points, POINT, true);
+    fillSelect(pointSel, points.length ? points : ["v5_point_3ft_from_water"], POINT, true);
+    if(!rail){ renderTouch.railPointSet = false; renderTouch.railPointLost = false; }
+    if(rail && renderTouch.railPointSet && points.indexOf("floating_handrail")<0) renderTouch.railPointLost = true;
+    if(rail && points.indexOf("floating_handrail")>=0 && (!renderTouch.railPointSet || renderTouch.railPointLost)){
+      pointSel.value = "floating_handrail";
+      renderTouch.railPointSet = true;
+      renderTouch.railPointLost = false;
+    }
     const paths = [];
     poolRows.filter(r => r.point===pointSel.value).forEach(r => { if(paths.indexOf(r.path)<0) paths.push(r.path); });
     fillSelect(pathSel, paths.length ? paths : ["water_to_deck_hand_on_deck"], PATH, true);
     c.touchPoint = pointSel.value;
     c.touchPath = pathSel.value;
     const result = data().mapCase(c);
-    if(!result || result.status === "not_solved"){
-      out.innerHTML = "<b>DRAFT.</b> Not solved for this combination"+(result && result.note ? "<br>"+result.note : "");
+    if(!result || result.status === "not_solved" || !result.row){
+      out.innerHTML = "<b>DRAFT.</b> "+(result && result.message ? result.message : "Not solved for these exact conditions");
       window.__lookupResult = result;
       return;
     }
     const row = result.row;
+    const refBan = result.reference ? "<div class=\"refban\"><b>"+result.message+"</b><br>"+(result.note||"Values are for reference, not a result.")+"</div>" : "";
     const tag = result.label ? " <b>"+result.label+"</b>" : "";
     window.__lookupResult = result;
     if(result.belowNoise){
-      out.innerHTML =
+      out.innerHTML = refBan +
         "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · "+(row.estimate_flag ? "flag "+row.estimate_flag : "handrail re-solve")+tag+"<br>"+
         "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
         "Meter reading: <b>"+result.meter_V+" V</b><br>"+
@@ -2667,7 +2710,7 @@ function v6Panels(){
         "Basis: "+data().basisText(row);
       return;
     }
-    out.innerHTML =
+    out.innerHTML = refBan +
       "<b>DRAFT</b> · "+result.case+" · "+(PLACE[row.ring_placement]||row.ring_placement)+" · "+(row.estimate_flag ? "flag "+row.estimate_flag : "handrail re-solve")+tag+"<br>"+
       "Touch point: "+(POINT[row.point]||row.point)+"<br>"+
       "Meter reading on the "+(SHUNT[result.shunt]||result.shunt)+" shunt: <b>"+result.meter_V+" V</b>"+tag+"<br>"+
@@ -2898,22 +2941,23 @@ function v6Panels(){
     if(h.deck) checkRadio("deck", h.deck);
     if(h.water) checkRadio("water", h.water);
     const rail = document.getElementById("rail");
-    if(rail) rail.checked = h.rail === "1";
+    if(rail && h.rail !== "1") rail.checked = false;
     if(h.season){ const season = document.getElementById("season"); if(season) season.value = h.season; }
     const nev = finite(h.nev);
     if(nev !== null){
-      const bases = {ISO:3.12, H180:5.88, S1:2.17, S2:5.08, S4:0.26, S5:2.75};
-      let best = "ISO", bestD = Infinity;
-      Object.keys(bases).forEach(k => { const d = Math.abs(nev - bases[k]); if(d < bestD){ bestD = d; best = k; } });
-      let pick = best, pickV = bases[best];
-      Object.keys(bases).forEach(k => { if(bases[k] <= nev + 0.001 && (pickV > nev || bases[k] > pickV)){ pick = k; pickV = bases[k]; } });
-      checkRadio("scn", pick);
-      const extra = Math.max(0, Math.min(5, Math.round((nev - pickV) / 0.05) * 0.05));
-      const custKind = document.getElementById("custKind"); if(custKind) custKind.value = "nev";
-      const cust = document.getElementById("cust"); if(cust) cust.value = String(extra);
+      const note = document.getElementById("refSnapNote");
+      if(note){ note.hidden = false; note.textContent = "Measured water reading " + nev + " V is kept separate and does not change the model scenario."; }
     }
     const r1ft = finite(h.r1_ft);
-    if(r1ft !== null){ const ref = document.getElementById("ref"); if(ref) ref.value = String(Math.max(20, Math.min(100, Math.round(r1ft)))); }
+    if(r1ft !== null){
+      const ref = document.getElementById("ref");
+      if(ref) ref.value = "98";
+      const note = document.getElementById("refSnapNote");
+      if(note && Math.round(r1ft) !== 98){
+        note.hidden = false;
+        note.textContent = (note.textContent ? note.textContent + " " : "") + "Reference distance " + r1ft + " ft snapped to the solved 98 ft (29.9 m) reference.";
+      }
+    }
     if(typeof lastBond !== "undefined" && h.bond) lastBond = h.bond;
     if(typeof readInputs === "function") readInputs();
     if(typeof refresh === "function") refresh();
@@ -2924,7 +2968,7 @@ function v6Panels(){
       el.dispatchEvent(new Event("change", {bubbles:true}));
       return true;
     }
-    if(h.soil) setV4("v4soil", h.soil);
+    if(h.soil && h.soil_source !== "measured") setV4("v4soil", h.soil);
     if(h.shell === "P" || h.shell === "F") setV4("v4shell", "P");
     else if(h.shell === "G" || h.shell === "S") setV4("v4shell", "G");
     if(h.mit) setV4("v4mit", h.mit);

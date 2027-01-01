@@ -23,6 +23,7 @@
   }
   function lookupSeason(c) {
     if (c.soilSeason === 'wet' || c.soilSeason === 'dry') return c.soilSeason;
+    if (c.soilSeason === 'normal') return 'typ';
     return c.season || 'typ';
   }
   function modeledRock(c) {
@@ -114,6 +115,7 @@
       if (bond !== 'ring' || deck !== 'concrete' || water !== 'fresh' || season !== 'typ') return null;
       cs = 'B09';
     } else if (bond === 'paver3') {
+      if (c.brokenRing) return null;
       if (deck !== 'paver' || water !== 'fresh' || season !== 'typ') return null;
       if (pool === 'G') cs = 'B10';
       else if (pool === 'P') cs = 'B11';
@@ -139,7 +141,7 @@
     if (!row) return notSolved('no batch 2 row');
     return packResult(row, c, cs);
   }
-  function mapCase(c) {
+  function mapExact(c) {
     c = c || {};
     if (c.missingWaterBond || c.partialRing || c.unbondedMetal) {
       const forced = mapBatch2(c);
@@ -151,6 +153,135 @@
     const batch = mapBatch2(c);
     if (batch) return batch;
     return primary;
+  }
+  function rowDescription(cs) {
+    const row = DATA.rows.find(r => r.case === cs) || batchRows().find(r => r.case === cs);
+    return row ? row.description : cs;
+  }
+  function differsFrom(c, ref) {
+    const diffs = [];
+    const pairs = [
+      ['pool', 'pool'], ['bond', 'bonding'], ['deck', 'deck'], ['water', 'water'],
+      ['season', 'season'], ['soilSeason', 'soil season'], ['soilZone', 'soil zone'],
+      ['soilVariant', 'soil layers'], ['scn', 'scenario'], ['ringPlacement', 'ring placement']
+    ];
+    pairs.forEach(function (pair) {
+      const a = c[pair[0]] == null || c[pair[0]] === '' ? '' : String(c[pair[0]]);
+      const b = ref[pair[0]] == null || ref[pair[0]] === '' ? '' : String(ref[pair[0]]);
+      if (a && b && a !== b) diffs.push(pair[1] + ' ' + a + ' vs ' + b);
+    });
+    if (!!c.brokenRing !== !!ref.brokenRing) diffs.push('broken ring');
+    if (!!c.fracturedRock !== !!ref.fracturedRock) diffs.push('fractured rock');
+    if (!!c.rail !== !!ref.rail) diffs.push('unbonded rail');
+    if (c.ref != null && Number(c.ref) !== 98) diffs.push('reference distance ' + c.ref + ' ft');
+    return diffs;
+  }
+  function referenceControls(c) {
+    const pool = c.pool || 'G';
+    const bond = c.bond || 'ring';
+    const deck = c.deck || 'concrete';
+    const insulating = pool === 'P' || pool === 'F';
+    const ref = {
+      pool: pool === 'F' ? 'P' : pool,
+      bond: bond,
+      deck: deck,
+      water: 'fresh',
+      scn: 'ISO',
+      season: 'typ',
+      soilSeason: 'normal',
+      soilZone: 'GA-PIEDMONT',
+      soilVariant: '3-layer',
+      soilClay: 2.5,
+      soilRock: 25,
+      rail: false,
+      ringPlacement: 'as-modeled',
+      brokenRing: false,
+      fracturedRock: false,
+      missingWaterBond: false,
+      partialRing: false,
+      unbondedMetal: false,
+      custKind: 'nev',
+      cust: 0,
+      nb: 28,
+      ref: 98,
+      touchPoint: c.touchPoint,
+      touchPath: c.touchPath,
+      shunt: c.shunt
+    };
+    if (c.fracturedRock) {
+      ref.pool = 'G';
+      ref.deck = 'concrete';
+      ref.bond = bond === 'grid3' ? 'grid3' : 'ring';
+      ref.fracturedRock = true;
+      ref.rail = !!c.rail && ref.bond === 'ring';
+      if (ref.rail) { ref.touchPoint = 'floating_handrail'; ref.touchPath = 'in_water_hand_to_rail'; }
+      return ref;
+    }
+    if (bond === 'wwm_unb' || c.brokenRing) {
+      ref.pool = insulating ? 'P' : 'G';
+      ref.bond = 'ring';
+      ref.deck = 'concrete';
+      ref.brokenRing = true;
+      return ref;
+    }
+    if (bond === 'grid3' || bond === 'paver3' || bond === 'wwm_bond') {
+      ref.pool = insulating ? 'P' : 'G';
+      if (deck === 'paver' || bond === 'paver3') { ref.bond = 'paver3'; ref.deck = 'paver'; }
+      else if (bond === 'wwm_bond') { ref.bond = 'wwm_bond'; ref.deck = 'concrete'; ref.pool = 'G'; }
+      else { ref.bond = 'grid3'; ref.deck = 'concrete'; }
+      return ref;
+    }
+    if (pool === 'S') {
+      ref.pool = 'S';
+      ref.bond = 'ring';
+      ref.deck = 'concrete';
+      return ref;
+    }
+    if (pool === 'F') {
+      ref.pool = 'P';
+      ref.bond = 'ring';
+      ref.deck = deck === 'paver' ? 'paver' : 'concrete';
+      return ref;
+    }
+    ref.pool = pool === 'P' ? 'P' : 'G';
+    ref.bond = 'ring';
+    if (deck === 'paver') ref.deck = 'paver';
+    else ref.deck = 'concrete';
+    if (ref.pool === 'P' && ref.deck === 'concrete') ref.deck = 'concrete';
+    return ref;
+  }
+  function asReference(hit, c, ref) {
+    if (!hit || !hit.row) return hit;
+    const desc = hit.row.description || rowDescription(hit.case);
+    const diffs = differsFrom(c, ref);
+    hit.status = 'reference';
+    hit.reference = true;
+    hit.label = 'reference';
+    hit.message = 'Not solved for these exact conditions - showing reference case ' + desc + ' (' + hit.case + ')';
+    hit.differs = diffs;
+    hit.note = (diffs.length ? 'Differs: ' + diffs.join('; ') + '. ' : '') + 'Values are for reference, not a result.';
+    return hit;
+  }
+  function mapCase(c) {
+    c = c || {};
+    const asked = Object.assign({}, c);
+    if (c.ref != null && Number(c.ref) !== 98) c = Object.assign({}, c, { ref: 98 });
+    const exact = mapExact(c);
+    if (exact && exact.status !== 'not_solved' && exact.row) {
+      if (asked.ref != null && Number(asked.ref) !== 98) exact.refNote = 'Reference distance ' + asked.ref + ' ft snapped to the solved 98 ft (29.9 m) reference.';
+      return exact;
+    }
+    const ref = referenceControls(asked);
+    let hit = mapExact(ref);
+    if (!hit || hit.status === 'not_solved' || !hit.row) {
+      ref.touchPoint = 'v5_point_3ft_from_water';
+      ref.touchPath = 'water_to_deck_hand_on_deck';
+      hit = mapExact(ref);
+    }
+    if (!hit || !hit.row) {
+      hit = mapExact({ pool: 'G', bond: 'ring', deck: 'concrete', water: 'fresh', scn: 'ISO', season: 'typ', soilSeason: 'normal', soilZone: 'GA-PIEDMONT', soilVariant: '3-layer', ref: 98, nb: 28, touchPoint: 'v5_point_3ft_from_water', touchPath: 'water_to_deck_hand_on_deck' });
+    }
+    return asReference(hit, asked, ref);
   }
   function mapRevC(c) {
     c = c || {};
@@ -250,5 +381,5 @@
   function basisText(row) {
     return String(row && row.basis || '');
   }
-  return { status: DATA.status, constants: DATA.constants, rows: DATA.rows, batchRows: batchRows, mapCase: mapCase, mapBatch2: mapBatch2, basisText: basisText };
+  return { status: DATA.status, constants: DATA.constants, rows: DATA.rows, batchRows: batchRows, mapCase: mapCase, mapExact: mapExact, mapBatch2: mapBatch2, basisText: basisText };
 });
