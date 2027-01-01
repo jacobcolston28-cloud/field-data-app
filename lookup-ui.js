@@ -358,7 +358,20 @@
     });
     c.fillText('|V_water − V_surface| and body current · 4 mA line', lx + lw / 2, ly + 54);
     window.__faultLegend = '4 mA line · yellow above 4 mA · red by 10 mA · dark red at or above 20 V';
-    if (map.reference && typeof drawReferenceOverlay === 'function') drawReferenceOverlay(canvas);
+    const steelOn = controls().pool === 'S';
+    if (steelOn) {
+      const ban = $('steelBan');
+      if (ban) {
+        ban.hidden = false;
+        ban.textContent = 'Steel-wall results under revision - steel wall being re-modeled as bonded metal; values shown are not valid for decisions.';
+      }
+      if (window.__lookupResult) {
+        window.__lookupResult.steelRevision = true;
+        window.__lookupResult.reference = true;
+      }
+      map.reference = true;
+    }
+    if ((map.reference || steelOn) && typeof drawReferenceOverlay === 'function') drawReferenceOverlay(canvas);
     if ($('topTag')) $('topTag').textContent = 'WATER-TO-DECK · discrete lookup points';
     window.__topMap = { solved: true, fault: true, reference: !!map.reference, waterLabel: 'discrete lookup points, not an interpolated field' };
     return true;

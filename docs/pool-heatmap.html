@@ -42,6 +42,8 @@
   #waterDeckWarn[hidden]{display:none}
   .refban{margin:8px 10px;padding:8px 10px;border-radius:4px;background:#fff3cd;color:#7a5600;font-weight:700}
   .refban[hidden]{display:none}
+  .steelban{margin:8px 10px;padding:8px 10px;border-radius:4px;background:#f8d0cd;color:#8f1212;font-weight:700}
+  .steelban[hidden]{display:none}
   .soilbadge{display:inline-block;font-weight:700;font-size:11px;padding:1px 6px;border-radius:3px;margin:0 4px 4px 0}
   .soilbadge.draft{background:#f2b705;color:#1b2430}
   .soilbadge.strong{background:#d9f2e3;color:#146c36}
@@ -421,6 +423,7 @@
       <div class="panel view"><h2>Animated Cross-Section Cutaway <span id="secTag"></span></h2><canvas id="sec" width="1340" height="1120"></canvas></div>
     </div>
     <div class="panel notes" id="notes"></div>
+    <div id="steelBan" class="steelban" hidden></div>
     <div id="referenceBan" class="refban" hidden></div>
     <div id="refSnapNote" class="hint" hidden></div>
   </section>
@@ -843,9 +846,10 @@ function drawTop(Rr){
     c.beginPath(); c.moveTo(hx-12,hy); c.lineTo(hx+12,hy); c.moveTo(hx,hy-12); c.lineTo(hx,hy+12); c.stroke();
   }
   $("topTag").textContent=SCN[state.scn].label+" \u00B7 "+BONDS[state.bond];
-  if(Rr.lookupSolved === false) drawNotSolvedOverlay(topC);
+  if(Rr.steelRevision) drawReferenceOverlay(topC);
+  else if(Rr.lookupSolved === false) drawNotSolvedOverlay(topC);
   else if(Rr.reference) drawReferenceOverlay(topC);
-  window.__topMap = { solved: Rr.lookupSolved !== false, reference: !!Rr.reference, belowNoise: !!Rr.belowNoise, touch: Rr.lookupSolved ? Rr.t3_20k : null, waterLabel: "illustrative field shape only, not a result" };
+  window.__topMap = { solved: Rr.lookupSolved !== false, reference: !!Rr.reference, steelRevision: !!Rr.steelRevision, belowNoise: !!Rr.belowNoise, touch: Rr.lookupSolved ? Rr.t3_20k : null, waterLabel: "illustrative field shape only, not a result" };
 }
 
 function drawContours(c){
@@ -1039,7 +1043,8 @@ function drawSection(Rr){
   $("secTag").textContent = POOLS[pool]+" \u00B7 "+(touchRail?"hand on unbonded rail":"hand in water, feet on deck");
   window.__sectionPool = pool;
   window.__sectionShell = shellIns ? "Insulating shell" : "Conductive shell";
-  if(Rr.lookupSolved === false) drawNotSolvedOverlay(secC);
+  if(Rr.steelRevision) drawReferenceOverlay(secC);
+  else if(Rr.lookupSolved === false) drawNotSolvedOverlay(secC);
   else if(Rr.reference) drawReferenceOverlay(secC);
 }
 /* ---------- readouts ---------- */
@@ -1048,12 +1053,22 @@ function lookupNow(){
   if(window.__lookupResult) return window.__lookupResult;
   return null;
 }
+function steelWallSelected(){
+  const el = document.querySelector('input[name=pool]:checked');
+  return !!(el && el.value === "S");
+}
+const STEEL_BANNER = "Steel-wall results under revision - steel wall being re-modeled as bonded metal; values shown are not valid for decisions.";
 function updateReadouts(Rr){
   const L = lookupNow();
   let h="";
+  const steelBan = document.getElementById("steelBan");
+  if(steelBan){
+    if(steelWallSelected()){ steelBan.hidden = false; steelBan.textContent = STEEL_BANNER; }
+    else { steelBan.hidden = true; steelBan.textContent = ""; }
+  }
   const ban = document.getElementById("referenceBan");
   if(ban){
-    if(L && L.reference){ ban.hidden = false; ban.innerHTML = "<b>"+L.message+"</b><br>"+(L.note||"Values are for reference, not a result."); }
+    if(L && L.reference && !steelWallSelected()){ ban.hidden = false; ban.innerHTML = "<b>"+L.message+"</b><br>"+(L.note||"Values are for reference, not a result."); }
     else { ban.hidden = true; ban.textContent = ""; }
   }
   const snap = document.getElementById("refSnapNote");
@@ -1061,7 +1076,16 @@ function updateReadouts(Rr){
     if(L && L.refNote){ snap.hidden = false; snap.textContent = L.refNote; }
     else if(!snap.textContent){ snap.hidden = true; }
   }
-  if(!L || L.status === "not_solved" || !L.row){
+  if(steelWallSelected()){
+    h+=kpi("Lookup touch readout", "No valid steel-wall result yet", STEEL_BANNER);
+    h+=kpi("Meter reading", "No valid steel-wall result yet", "Values shown are not valid for decisions");
+    h+=kpi("Body current", "No valid steel-wall result yet", "Steel wall is being re-modeled as bonded metal");
+    $("kpis").innerHTML=h;
+    $("kpis").removeAttribute("data-meter");
+    $("kpis").setAttribute("data-case", "");
+    const touch = document.getElementById("touchReadout");
+    if(touch) touch.innerHTML = "<div class=\"steelban\"><b>"+STEEL_BANNER+"</b><br>No valid steel-wall result yet</div>";
+  } else if(!L || L.status === "not_solved" || !L.row){
     h+=kpi("Lookup touch readout", (L && L.message) || "Not solved for these exact conditions", "DRAFT lookup has no solved row for the current controls");
     $("kpis").innerHTML=h;
   } else if(L.belowNoise){
@@ -1132,6 +1156,13 @@ function lookupSag(L){
 function applyLookupScale(Rr){
   const L = window.__lookupResult;
   Rr.lookup = L;
+  if(steelWallSelected()){
+    Rr.steelRevision = true;
+    Rr.reference = true;
+    Rr.lookupSolved = !!(L && L.row);
+    Rr.belowNoise = false;
+    return Rr;
+  }
   if(!L || L.status === "not_solved" || !L.row){
     Rr.lookupSolved = false;
     Rr.belowNoise = false;

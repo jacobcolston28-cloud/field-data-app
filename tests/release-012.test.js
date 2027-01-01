@@ -16,7 +16,7 @@ function warm(rgb) {
 
 (async () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-  assert.match(sw, /fd-shell-0\.1\.12-draft-b3/);
+  assert.match(sw, /fd-shell-0\.1\.12-draft-b4/);
   assert.match(sw, /cache:\s*['"]reload['"]/);
   assert.match(sw, /new Request\(/);
   ok('service worker reloads the shell and uses the 0.1.12 cache');

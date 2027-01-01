@@ -80,6 +80,11 @@ test('cycling controls yields a matching table row, an estimate, a scaled value,
       if (result.status === 'not_solved') {
         assert.fail('bare Not solved for ' + [pool, bond, deck, water, scn, season].join('/'));
       }
+      if (pool === 'S' && result.status === 'steel_revision') {
+        assert.notStrictEqual(result.case, 'C02');
+        assert.match(result.note, /No valid steel-wall result yet/);
+        continue;
+      }
       assert.ok(result.status === 'solved' || result.status === 'estimate' || result.status === 'scaled' || result.status === 'estimate_scaled' || result.status === 'bounding' || result.status === 'reference');
       if (result.status === 'reference') {
         assert.match(result.message, /Not solved for these exact conditions - showing reference case/);
@@ -124,7 +129,7 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.match(sw, /fd-shell-0\.1\.12-draft-b3/);
+  assert.match(sw, /fd-shell-0\.1\.12-draft-b4/);
 });
 
 test('r1 table labels C08 floating rail solved and C15 Meets', () => {

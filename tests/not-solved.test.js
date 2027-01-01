@@ -34,9 +34,9 @@ const snapped = R.mapCase(base({ pool: 'P', ref: 100 }));
 assert.strictEqual(snapped.case, 'C03');
 assert.match(snapped.refNote, /98 ft/);
 const steelPaver = R.mapCase(base({ pool: 'S', deck: 'paver' }));
-assert.strictEqual(steelPaver.status, 'reference');
-assert.ok(steelPaver.case === 'C02' || steelPaver.case === 'B03');
-assert.match(steelPaver.message, /Not solved for these exact conditions - showing reference case/);
+assert.strictEqual(steelPaver.status, 'steel_revision');
+assert.notStrictEqual(steelPaver.case, 'C02');
+assert.match(steelPaver.note, /No valid steel-wall result yet/);
 const fiber = R.mapCase(base({ pool: 'F', deck: 'concrete' }));
 assert.strictEqual(fiber.case, 'C03');
 assert.strictEqual(fiber.status, 'reference');
@@ -53,7 +53,7 @@ const bonds = ['ring', 'grid3', 'paver3', 'wwm_bond', 'wwm_unb'];
 const decks = ['concrete', 'paver'];
 for (const pool of pools) for (const bond of bonds) for (const deck of decks) {
   const hit = R.mapCase(base({ pool, bond, deck }));
-  if (!hit || hit.status === 'not_solved' || !hit.row) bare++;
+  if (!hit || hit.status === 'not_solved' || (!hit.row && hit.status !== 'steel_revision')) bare++;
 }
 assert.strictEqual(bare, 0);
 ok('no bare Not solved remains in the pool, bond, and deck combinations');
@@ -124,6 +124,48 @@ ok('no bare Not solved remains in the pool, bond, and deck combinations');
     assert.ok(!/Not solved for this combination/.test(hand.text));
     assert.match(hand.text, /98 ft|snapped|separate|reference case/);
     ok('practice visit handoff keeps measurements separate and opens a solved case');
+
+    await page.goto(BASE + '/docs/pool-heatmap.html', { waitUntil: 'load' });
+    await page.evaluate(() => { try { localStorage.removeItem('fieldDataApp.heatmapHandoff'); } catch (e) {} });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('#steelBan');
+    await page.evaluate(() => {
+      const set = (name, value) => { const el = document.querySelector('input[name="' + name + '"][value="' + value + '"]'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); };
+      set('pool', 'S'); set('bond', 'ring'); set('deck', 'paver'); set('water', 'fresh');
+    });
+    await new Promise(r => setTimeout(r, 300));
+    const steelUi = await page.evaluate(() => ({
+      banner: document.getElementById('steelBan').innerText,
+      hidden: document.getElementById('steelBan').hidden,
+      cards: document.getElementById('kpis').innerText,
+      kase: document.getElementById('kpis').getAttribute('data-case'),
+      top: window.__topMap,
+      result: window.__lookupResult,
+    }));
+    assert.strictEqual(steelUi.hidden, false);
+    assert.match(steelUi.banner, /Steel-wall results under revision - steel wall being re-modeled as bonded metal; values shown are not valid for decisions\./);
+    assert.match(steelUi.cards, /No valid steel-wall result yet/);
+    assert.ok(!steelUi.kase || steelUi.kase !== 'C02');
+    assert.ok(!steelUi.result || steelUi.result.case !== 'C02');
+    assert.strictEqual(steelUi.top.reference, true);
+    assert.strictEqual(steelUi.top.steelRevision, true);
+    await page.evaluate(() => {
+      const set = (name, value) => { const el = document.querySelector('input[name="' + name + '"][value="' + value + '"]'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); };
+      set('deck', 'concrete');
+      const era = document.getElementById('buildEra');
+      if (era && era.options.length > 1) { era.selectedIndex = 1; era.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+    await new Promise(r => setTimeout(r, 300));
+    const steelEra = await page.evaluate(() => ({
+      banner: document.getElementById('steelBan').innerText,
+      cards: document.getElementById('kpis').innerText,
+      top: window.__topMap,
+    }));
+    assert.match(steelEra.banner, /Steel-wall results under revision/);
+    assert.match(steelEra.cards, /No valid steel-wall result yet/);
+    assert.ok(!/0\.4892|C02/.test(steelEra.cards));
+    assert.strictEqual(steelEra.top.steelRevision, true);
+    ok('steel-wall selection shows the revision banner and does not fall back to C02');
   } finally {
     await browser.close();
   }

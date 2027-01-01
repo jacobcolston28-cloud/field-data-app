@@ -269,7 +269,17 @@
     const exact = mapExact(c);
     if (exact && exact.status !== 'not_solved' && exact.row) {
       if (asked.ref != null && Number(asked.ref) !== 98) exact.refNote = 'Reference distance ' + asked.ref + ' ft snapped to the solved 98 ft (29.9 m) reference.';
+      if ((asked.pool || '') === 'S') exact.steelRevision = true;
       return exact;
+    }
+    if ((asked.pool || '') === 'S') {
+      return {
+        status: 'steel_revision',
+        steelRevision: true,
+        reference: true,
+        message: 'Steel-wall results under revision - steel wall being re-modeled as bonded metal; values shown are not valid for decisions.',
+        note: 'No valid steel-wall result yet'
+      };
     }
     const ref = referenceControls(asked);
     let hit = mapExact(ref);
