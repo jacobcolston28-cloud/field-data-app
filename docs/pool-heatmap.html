@@ -584,6 +584,22 @@ function neighSample(kind,x,y){
   const a=g.v[j][i], b=g.v[j][i+1], c=g.v[j+1][i], d=g.v[j+1][i+1];
   return (a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+d*tx)*ty;
 }
+function lookupTouchScale(Rr){
+  const L = window.__lookupResult;
+  if(!L || !L.row || L.belowNoise) return 0;
+  const meter = Math.abs(Number(L.meter_V != null ? L.meter_V : L.row.meter_20k_V));
+  return isFinite(meter) ? meter : 0;
+}
+function waterSurfaceDelta(Rr, x, y){
+  const d = poolDist(x, y);
+  if(d < 0) return 0;
+  const lookup = lookupTouchScale(Rr);
+  const at3 = Math.abs(Rr.touchOC(3));
+  if(!(lookup > 0) || !(at3 > 1e-9)) return 0;
+  const shape = d >= 3 ? 1 : Math.min(1, Math.max(0, Math.abs(Rr.touchOC(d)) / at3));
+  const u = 1 - shape;
+  return lookup * (1 - u);
+}
 function surfaceV(Rr,x,y){
   const d=poolDist(x,y);
   if(d<0) return Rr.Vwater;
@@ -669,7 +685,8 @@ function setupTop(){
 function sx(x){return view.ox+(x-XMIN)*view.s;}
 function sy(y){return view.oy+(YMAX-y)*view.s;}
 function buildField(Rr){
-  const key=JSON.stringify([state.pool,state.bond,state.deck,state.water,state.scn,state.season,state.nb,state.cust,state.custKind]);
+  const L = window.__lookupResult || {};
+  const key=JSON.stringify([state.pool,state.bond,state.deck,state.water,state.scn,state.season,state.nb,state.cust,state.custKind,L.case,L.meter_V,L.Voc_V,L.scale]);
   if(key===fieldKey && field) return;
   fieldKey=key;
   const nx=216, ny=160;
@@ -681,7 +698,7 @@ function buildField(Rr){
     for(let i=0;i<nx;i++){
       const x=XMIN+(i+0.5)/nx*(XMAX-XMIN);
       const v=surfaceV(Rr,x,y);
-      const dv=Math.abs(Rr.Vwater-v);
+      const dv=waterSurfaceDelta(Rr,x,y);
       arr[j*nx+i]=v; if(v>mx) mx=v;
       darr[j*nx+i]=dv; if(dv>dmx) dmx=dv;
     }
@@ -729,9 +746,22 @@ function stepParticles(dt){
   }
 }
 
+function drawSteelRevisionMap(canvas){
+  const c=canvas.getContext("2d");
+  c.fillStyle="#d5dbe3"; c.fillRect(0,0,canvas.width,canvas.height);
+  c.fillStyle="#5b6675"; c.font="700 28px Segoe UI, Arial"; c.textAlign="center"; c.textBaseline="middle";
+  c.fillText("under revision", canvas.width/2, canvas.height/2);
+  drawReferenceOverlay(canvas);
+}
 function drawTop(Rr){
   if(typeof window.__drawFaultMap === "function" && window.__drawFaultMap()) return;
   const c=topC.getContext("2d"); const W=topC.width,H=topC.height;
+  if(Rr && Rr.steelRevision){
+    setupTop();
+    drawSteelRevisionMap(topC);
+    window.__topMap = { solved: false, reference: true, steelRevision: true, gray: true, touch: null, waterLabel: "under revision" };
+    return;
+  }
   setupTop(); buildField(Rr);
   c.fillStyle="#ffffff"; c.fillRect(0,0,W,H);
   c.imageSmoothingEnabled=true;
@@ -895,6 +925,13 @@ function cutawayPool(){
   return radio || state.pool || "G";
 }
 function drawSection(Rr){
+  if(Rr && Rr.steelRevision){
+    drawSteelRevisionMap(secC);
+    $("secTag").textContent = "Steel-Wall Vinyl Liner · under revision";
+    window.__sectionPool = "S";
+    window.__sectionShell = "under revision";
+    return;
+  }
   const pool=cutawayPool();
   state.pool=pool;
   const c=secC.getContext("2d"); const W=secC.width, H=secC.height;
@@ -1304,22 +1341,25 @@ $("png").addEventListener("click", ()=>{
 
 function updateProbe(){
   if(!hover||!current) return;
+  if(current.steelRevision){ $("probe").textContent = "under revision"; return; }
   if(current.lookupSolved === false){ $("probe").textContent = "Not solved for this combination"; return; }
   const d=poolDist(hover.x,hover.y);
   const vs=fieldAt(hover.x,hover.y);
   if(d<0){ $("probe").textContent = "Probe: pool water · illustrative field shape only, not a result"; return; }
+  const vt=waterSurfaceDelta(current, hover.x, hover.y);
+  const mA=pointMilliamp(vt, activeTouchRow());
+  window.__probeSample = { d: d, volts: vt, mA: mA, band: heatPaint(vt, mA).band };
   if(Math.abs(d-3) <= 0.35){
-    const shown = current.belowNoise ? "0 V · below solver noise (U)" : (fmt(current.t3_20k,4)+" V (20 k\u03A9)");
-    $("probe").innerHTML = "Probe at 3 ft (0.91 m) from pool edge · lookup touch <b>"+shown+"</b>";
+    const shown = current.belowNoise ? "0 V · below solver noise (U)" : (fmt(vt,4)+" V");
+    $("probe").innerHTML = "Probe at 3 ft (0.91 m) from pool edge · |V_water − V_surface| <b>"+shown+"</b> · "+fmt(mA,4)+" mA";
     return;
   }
-  const vt=Math.abs(current.Vwater-vs);
   const e=0.5;
   const gx=(fieldAt(hover.x+e,hover.y)-fieldAt(hover.x-e,hover.y))/(2*e);
   const gy=(fieldAt(hover.x,hover.y+e)-fieldAt(hover.x,hover.y-e))/(2*e);
   const step=Math.hypot(gx,gy);
   const vt20=current.loaded(vt,20000);
-  $("probe").textContent = "Probe at "+fmt(d,1)+" ft ("+fmt(d*0.3048,2)+" m) from pool edge · illustrative field shape only, not a result";
+  $("probe").textContent = "Probe at "+fmt(d,1)+" ft ("+fmt(d*0.3048,2)+" m) from pool edge · |V_water − V_surface| "+fmt(vt,4)+" V · "+fmt(mA,4)+" mA";
 }
 topC.addEventListener("mousemove", ev=>{
   const r=topC.getBoundingClientRect();

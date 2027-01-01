@@ -16,7 +16,7 @@ function warm(rgb) {
 
 (async () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-  assert.match(sw, /fd-shell-0\.1\.12-draft-b4/);
+  assert.match(sw, /fd-shell-0\.1\.12-draft-b5/);
   assert.match(sw, /cache:\s*['"]reload['"]/);
   assert.match(sw, /new Request\(/);
   ok('service worker reloads the shell and uses the 0.1.12 cache');
@@ -172,7 +172,7 @@ function warm(rgb) {
     await new Promise(r => setTimeout(r, 300));
     const pools = [
       { value: 'G', label: 'Gunite / Shotcrete', shell: 'Conductive shell' },
-      { value: 'S', label: 'Steel-Wall Vinyl Liner', shell: 'Conductive shell' },
+      { value: 'S', label: 'Steel-Wall Vinyl Liner', shell: 'under revision' },
       { value: 'P', label: 'Polymer-Wall Vinyl Liner', shell: 'Insulating shell' },
       { value: 'F', label: 'Fiberglass', shell: 'Insulating shell' },
     ];

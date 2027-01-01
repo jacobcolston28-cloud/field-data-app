@@ -129,7 +129,7 @@ test('heat map readout follows live controls and cache is bumped', () => {
   assert.match(heat, /Basis:/);
   assert.match(heat, /name=deck/);
   assert.match(heat, /mapCase/);
-  assert.match(sw, /fd-shell-0\.1\.12-draft-b4/);
+  assert.match(sw, /fd-shell-0\.1\.12-draft-b5/);
 });
 
 test('r1 table labels C08 floating rail solved and C15 Meets', () => {
