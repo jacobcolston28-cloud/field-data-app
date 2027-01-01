@@ -16,7 +16,7 @@ function warm(rgb) {
 
 (async () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-  assert.match(sw, /fd-shell-0\.1\.12-draft-b1/);
+  assert.match(sw, /fd-shell-0\.1\.12-draft-b2/);
   assert.match(sw, /cache:\s*['"]reload['"]/);
   assert.match(sw, /new Request\(/);
   ok('service worker reloads the shell and uses the 0.1.12 cache');
@@ -166,6 +166,80 @@ function warm(rgb) {
     const footer = await page.$eval('#ver', el => el.textContent);
     assert.match(footer, /0\.1\.12-draft/);
     ok('site visit footer shows 0.1.12-draft');
+
+    await page.goto(BASE + '/docs/pool-heatmap.html', { waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('#secTag');
+    await new Promise(r => setTimeout(r, 300));
+    const pools = [
+      { value: 'G', label: 'Gunite / Shotcrete', shell: 'Conductive shell' },
+      { value: 'S', label: 'Steel-Wall Vinyl Liner', shell: 'Conductive shell' },
+      { value: 'P', label: 'Polymer-Wall Vinyl Liner', shell: 'Insulating shell' },
+      { value: 'F', label: 'Fiberglass', shell: 'Insulating shell' },
+    ];
+    for (const pool of pools) {
+      await page.evaluate((value) => {
+        document.getElementById('faultCase').value = '';
+        document.getElementById('faultCase').dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('buildEra').value = '';
+        document.getElementById('buildEra').dispatchEvent(new Event('change', { bubbles: true }));
+        const el = document.querySelector('input[name="pool"][value="' + value + '"]');
+        el.checked = true;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        const bond = document.querySelector('input[name="bond"][value="ring"]');
+        bond.checked = true;
+        bond.dispatchEvent(new Event('change', { bubbles: true }));
+        const deck = document.querySelector('input[name="deck"][value="concrete"]');
+        deck.checked = true;
+        deck.dispatchEvent(new Event('change', { bubbles: true }));
+      }, pool.value);
+      await new Promise(r => setTimeout(r, 280));
+      const cut = await page.evaluate(() => ({
+        tag: document.getElementById('secTag').textContent,
+        pool: window.__sectionPool || null,
+        shell: window.__sectionShell || '',
+      }));
+      assert.match(cut.tag, new RegExp(pool.label));
+      assert.strictEqual(cut.shell, pool.shell);
+      assert.strictEqual(cut.pool, pool.value);
+    }
+    ok('cutaway label and shell follow all 4 pool types');
+
+    await page.evaluate(() => {
+      const set = (name, value) => {
+        const el = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
+        el.checked = true;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      set('pool', 'P');
+      set('bond', 'ring');
+      set('deck', 'concrete');
+      document.getElementById('faultCase').value = 'P_ring_F3_Heater_open_no_GFCI';
+      document.getElementById('faultCase').dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await new Promise(r => setTimeout(r, 350));
+    const legend = await page.evaluate(() => {
+      const canvas = document.getElementById('top');
+      const ctx = canvas.getContext('2d');
+      const box = window.__faultStationBox;
+      const bar = window.__faultLegendBox;
+      const sample = (x, y) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data];
+      return {
+        tag: document.getElementById('secTag').textContent,
+        shell: window.__sectionShell || '',
+        box: box,
+        bar: bar,
+        stationBg: box ? sample(box.x + 4, box.y + 4) : null,
+        legendBg: bar ? sample(bar.x + 4, bar.y + 4) : null,
+        overlap: !!(box && bar && box.y + box.h > bar.y && box.x < bar.x + bar.w && box.x + box.w > bar.x),
+      };
+    });
+    assert.match(legend.tag, /Polymer-Wall Vinyl Liner/);
+    assert.strictEqual(legend.shell, 'Insulating shell');
+    assert.ok(legend.box && legend.stationBg, 'fault station list has no background box');
+    assert.ok(legend.stationBg[0] > 245 && legend.stationBg[1] > 245 && legend.stationBg[2] > 245, 'station list background should be white, got ' + legend.stationBg.join(','));
+    assert.ok(legend.bar && legend.legendBg, 'fault color legend has no background box');
+    assert.strictEqual(legend.overlap, false);
+    ok('fault station list sits on a white panel and does not cover the color legend');
   } finally {
     await browser.close();
   }

@@ -297,23 +297,38 @@
     c.font = '14px Segoe UI, Arial';
     c.textAlign = 'left';
     c.fillText('Bonded rail ' + map.bondedDV + ' V', sx(Lx + 2) + 16, sy(0));
-    let y = 90;
+    const deck = map.points.find(function (p) { return p.id === 'v5_3ft_water'; });
+    const stationTop = 78;
+    const stationLines = map.points.length + ((deck && deck.dV > 1) ? 1 : 0);
+    const stationBox = { x: 16, y: stationTop, w: 640, h: 16 + stationLines * 24 + 12 };
+    c.fillStyle = '#ffffff';
+    c.fillRect(stationBox.x, stationBox.y, stationBox.w, stationBox.h);
+    c.strokeStyle = '#d5dbe3';
+    c.lineWidth = 1;
+    c.strokeRect(stationBox.x, stationBox.y, stationBox.w, stationBox.h);
+    let y = stationTop + 22;
     map.points.forEach(function (p) {
       c.fillStyle = heatColor(p.dV, p.mA);
-      c.fillRect(24, y, 18, 18);
+      c.fillRect(28, y - 14, 18, 18);
       c.fillStyle = '#1b2430';
-      c.fillText(p.label + ': ' + p.dV.toFixed(3) + ' V · ' + Number(p.mA).toFixed(3) + ' mA', 50, y + 14);
+      c.font = '14px Segoe UI, Arial';
+      c.textAlign = 'left';
+      c.fillText(p.label + ': ' + p.dV.toFixed(3) + ' V · ' + Number(p.mA).toFixed(3) + ' mA', 54, y);
       y += 24;
     });
-    const deck = map.points.find(function (p) { return p.id === 'v5_3ft_water'; });
     setWaterDeckWarn(deck ? deck.dV : 0);
     if (deck && deck.dV > 1) {
       c.fillStyle = '#8f1212';
-      c.font = '700 18px Segoe UI, Arial';
+      c.font = '700 16px Segoe UI, Arial';
       c.textAlign = 'left';
-      c.fillText('Water-to-deck warning: ' + deck.dV.toFixed(3) + ' V, above 1 V', 24, y + 8);
+      c.fillText('Water-to-deck warning: ' + deck.dV.toFixed(3) + ' V, above 1 V', 28, y);
     }
+    window.__faultStationBox = stationBox;
     const lx = 24, ly = canvas.height - 70, lw = 420, lh = 18;
+    const legendBox = { x: lx - 10, y: ly - 10, w: lw + 20, h: lh + 52 };
+    c.fillStyle = '#ffffff';
+    c.fillRect(legendBox.x, legendBox.y, legendBox.w, legendBox.h);
+    window.__faultLegendBox = legendBox;
     [['≤ 0.5 V', 0.4, 3.9], ['≤ 1 V', 0.75, 3.9], ['4 mA', 0.2, 4.1], ['10 mA', 0.2, 10], ['≥ 20 V', 20, 0]].forEach(function (band, i) {
       c.fillStyle = heatColor(band[1], band[2]);
       c.fillRect(lx + i * (lw / 5), ly, lw / 5, lh);

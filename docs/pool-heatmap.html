@@ -867,7 +867,27 @@ function drawContours(c){
 /* ---------- cross-section ---------- */
 const secArrows=[];
 function initSec(){ secArrows.length=0; for(let i=0;i<46;i++) secArrows.push({u:Math.random(), lane:Math.random()}); }
+function poolNamedByLookup(row){
+  const text=String((row && (row.description || "")) || "").toLowerCase();
+  if(/polymer/.test(text)) return "P";
+  if(/fiberglass/.test(text)) return "F";
+  if(/steel/.test(text)) return "S";
+  if(/gunite|shotcrete/.test(text)) return "G";
+  return "";
+}
+function cutawayPool(){
+  const checked=document.querySelector('input[name=pool]:checked');
+  const radio=checked ? checked.value : state.pool;
+  const L=window.__lookupResult;
+  if(L && L.row && L.status!=="not_solved"){
+    const named=poolNamedByLookup(L.row);
+    if(named) return named;
+  }
+  return radio || state.pool || "G";
+}
 function drawSection(Rr){
+  const pool=cutawayPool();
+  state.pool=pool;
   const c=secC.getContext("2d"); const W=secC.width, H=secC.height;
   c.fillStyle="#ffffff"; c.fillRect(0,0,W,H);
   const L=70, Rt=W-40, T=226, B=H-150; // extra top headroom for the neighbor-rod label
@@ -885,14 +905,14 @@ function drawSection(Rr){
   ];
   for(const l of layers){ c.fillStyle=l.col; c.fillRect(L,Z(l.z0),Rt-L,Z(l.z1)-Z(l.z0)); }
   // pool excavation: water from x=-24 to 0, depth to -4.3 ft, shell
-  const shellIns = (state.pool==="P"||state.pool==="F");
+  const shellIns = (pool==="P"||pool==="F");
   c.fillStyle= shellIns?"#e8e2d0":"#b9b3a6";
   c.fillRect(X(xf0),Z(0),X(0.5)-X(xf0),Z(-5)-Z(0));
   c.fillStyle= state.water==="salt"?"#3aa7c9":"#49b8dc";
   c.fillRect(X(xf0),Z(-0.33),X(0)-X(xf0),Z(-4.3)-Z(-0.33));
-  if(state.pool==="S"||state.pool==="P"){ c.fillStyle="#f4f1e8"; c.fillRect(X(0)-4,Z(-0.33),4,Z(-4.3)-Z(-0.33)); c.fillRect(X(xf0),Z(-4.3),X(0)-X(xf0),4); }
-  if(state.pool==="S"){ c.fillStyle="#7d8794"; c.fillRect(X(0),Z(0),X(0.5)-X(0),Z(-4.6)-Z(0)); }
-  if(state.pool==="G"){ c.strokeStyle="#5a4636"; c.lineWidth=2; for(let z=-0.6; z>-4.6; z-=0.8){ c.beginPath(); c.moveTo(X(0.05),Z(z)); c.lineTo(X(0.45),Z(z)); c.stroke(); } }
+  if(pool==="S"||pool==="P"){ c.fillStyle="#f4f1e8"; c.fillRect(X(0)-4,Z(-0.33),4,Z(-4.3)-Z(-0.33)); c.fillRect(X(xf0),Z(-4.3),X(0)-X(xf0),4); }
+  if(pool==="S"){ c.fillStyle="#7d8794"; c.fillRect(X(0),Z(0),X(0.5)-X(0),Z(-4.6)-Z(0)); }
+  if(pool==="G"){ c.strokeStyle="#5a4636"; c.lineWidth=2; for(let z=-0.6; z>-4.6; z-=0.8){ c.beginPath(); c.moveTo(X(0.05),Z(z)); c.lineTo(X(0.45),Z(z)); c.stroke(); } }
   // deck
   c.fillStyle= state.deck==="paver"?"#c9b08a":"#cfcfcf";
   c.fillRect(X(0.5),Z(0.0),X(8.5)-X(0.5),Z(-0.33)-Z(0));
@@ -1011,7 +1031,9 @@ function drawSection(Rr){
   for(let z=0; z>=-15; z-=5){ c.fillText(String(-z), L-6, Z(z)); }
   c.save(); c.translate(18,(T+B)/2); c.rotate(-Math.PI/2); c.textAlign="center"; c.fillText("Depth (ft)",0,0); c.restore();
   c.strokeStyle="#334"; c.lineWidth=1.5; c.strokeRect(L,T-214,Rt-L,B-T+214);
-  $("secTag").textContent = POOLS[state.pool]+" \u00B7 "+(touchRail?"hand on unbonded rail":"hand in water, feet on deck");
+  $("secTag").textContent = POOLS[pool]+" \u00B7 "+(touchRail?"hand on unbonded rail":"hand in water, feet on deck");
+  window.__sectionPool = pool;
+  window.__sectionShell = shellIns ? "Insulating shell" : "Conductive shell";
   if(Rr.lookupSolved === false) drawNotSolvedOverlay(secC);
 }
 /* ---------- readouts ---------- */
